@@ -1,0 +1,194 @@
+--!nonstrict
+-- Turns prompt and remote input into EggWorld calls, and world events into client messages.
+-- EggWorld trusts its caller about positions, so every proximity check lives here.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared.Net)
+local Config = require(Shared.Logic.Config)
+local Rules = require(Shared.Logic.Rules)
+local EventRouter = require(Shared.Logic.EventRouter)
+local StateView = require(Shared.Logic.StateView)
+
+local MAX_DISTANCE = 12
+
+local Interact = {}
+
+local theWorld = nil
+local theMap = nil
+-- holdBegan[player][prompt] = os.clock() when the hold started
+local holdBegan = {}
+
+local ACTIONS = { Search = "search", Hide = "hide", Fake = "fakeHide" }
+local PROMPT_ACTION = { Search = "search", Hide = "hide", Fake = "fake" }
+
+local function rootPosition(player: Player): Vector3?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return root and root.Position
+end
+
+local function within(player: Player, part: BasePart?): boolean
+	local pos = rootPosition(player)
+	return pos ~= nil and part ~= nil and (pos - part.Position).Magnitude <= MAX_DISTANCE
+end
+
+local function refresh(userId: number)
+	local player = Players:GetPlayerByUserId(userId)
+	if player == nil then
+		return
+	end
+	local state = StateView.forPlayer(theWorld, userId)
+	local carry = "none"
+	local element = ""
+	if state.carry ~= nil then
+		carry = if state.carry.own then "own" else "other"
+		element = state.carry.element
+	end
+	player:SetAttribute("Carry", carry)
+	player:SetAttribute("CarryElement", element)
+	Net.get("Notify"):FireClient(player, { type = "State", state = state })
+end
+
+-- Send a world result to the right players. A failure goes back to the acting player only.
+function Interact.apply(result, actorUserId: number?)
+	local notify = Net.get("Notify")
+	local affected = {}
+	local order = {}
+	for _, event in result.events do
+		local ids = EventRouter.recipients(event)
+		if EventRouter.isBroadcast(event) then
+			notify:FireAllClients(event)
+		else
+			for _, id in ids do
+				local p = Players:GetPlayerByUserId(id)
+				if p ~= nil then
+					notify:FireClient(p, event)
+				end
+			end
+		end
+		for _, id in ids do
+			if not affected[id] then
+				affected[id] = true
+				table.insert(order, id)
+			end
+		end
+	end
+	if not result.ok and actorUserId ~= nil then
+		local p = Players:GetPlayerByUserId(actorUserId)
+		if p ~= nil then
+			notify:FireClient(p, { type = "Error", err = result.err })
+		end
+	end
+	for _, id in order do
+		refresh(id)
+	end
+end
+
+-- For changes whose effects reach players the events do not name (e.g. a player leaving).
+function Interact.refreshAll()
+	for _, p in Players:GetPlayers() do
+		refresh(p.UserId)
+	end
+end
+
+function Interact.forget(player: Player)
+	holdBegan[player] = nil
+end
+
+local function onTriggered(prompt: ProximityPrompt, player: Player)
+	local began = holdBegan[player] and holdBegan[player][prompt]
+	if holdBegan[player] then
+		holdBegan[player][prompt] = nil
+	end
+	local userId = player.UserId
+	if began == nil or not Rules.holdValid(began, os.clock(), prompt.HoldDuration, Config.HOLD_TOLERANCE) then
+		Interact.apply({ ok = false, err = "hold_too_short", events = {} }, userId)
+		return
+	end
+	local body = prompt.Parent
+	local model = body and body.Parent
+	local spotId = model and model:GetAttribute("SpotId")
+	local method = ACTIONS[prompt.Name]
+	if spotId == nil or method == nil or not within(player, body) then
+		Interact.apply({ ok = false, err = "too_far", events = {} }, userId)
+		return
+	end
+	if not table.find(theWorld:promptsFor(userId), PROMPT_ACTION[prompt.Name]) then
+		Interact.apply({ ok = false, err = "not_available", events = {} }, userId)
+		return
+	end
+	Interact.apply(theWorld[method](theWorld, userId, spotId), userId)
+end
+
+local function hookPrompt(prompt: ProximityPrompt)
+	prompt.PromptButtonHoldBegan:Connect(function(player)
+		holdBegan[player] = holdBegan[player] or {}
+		holdBegan[player][prompt] = os.clock()
+	end)
+	prompt.PromptButtonHoldEnded:Connect(function(player)
+		if holdBegan[player] then
+			holdBegan[player][prompt] = nil
+		end
+	end)
+	prompt.Triggered:Connect(function(player)
+		onTriggered(prompt, player)
+	end)
+end
+
+-- Take or hatch an egg at the player's own nest. Validates everything the client sent.
+local function nestAction(player: Player, action, eggId)
+	local userId = player.UserId
+	if type(action) ~= "string" or type(eggId) ~= "string" then
+		return
+	end
+	local rec = theWorld.players[userId]
+	local nestPart = rec and rec.nestId and theMap.nestParts[rec.nestId]
+	if nestPart == nil or not within(player, nestPart) then
+		Interact.apply({ ok = false, err = "too_far", events = {} }, userId)
+		return
+	end
+	if action == "take" then
+		Interact.apply(theWorld:takeFromNest(userId, eggId), userId)
+	elseif action == "hatch" then
+		Interact.apply(theWorld:hatch(userId, eggId), userId)
+	end
+end
+
+function Interact.start(world, map)
+	theWorld = world
+	theMap = map
+	Net.createAll()
+
+	for _, model in map.spotModels do
+		for _, child in model:GetDescendants() do
+			if child:IsA("ProximityPrompt") then
+				hookPrompt(child)
+			end
+		end
+	end
+
+	Net.get("Ping").OnServerEvent:Connect(function(player)
+		local pos = rootPosition(player)
+		if pos == nil then
+			return
+		end
+		Interact.apply(world:ping(player.UserId, { x = pos.X, y = pos.Y, z = pos.Z }), player.UserId)
+	end)
+
+	Net.get("NestAction").OnServerEvent:Connect(function(player, data)
+		if type(data) ~= "table" then
+			return
+		end
+		nestAction(player, data.action, data.eggId)
+	end)
+
+	Net.get("HatchRequest").OnServerEvent:Connect(function(player, eggId)
+		nestAction(player, "hatch", eggId)
+	end)
+	-- The Dash remote is created above but handled by the dash service (Task 7).
+end
+
+return Interact
