@@ -143,3 +143,43 @@ globals:
         type: string
   os.clock:
     args: []
+  math.round:
+    any: true
+  math.noise:
+    any: true
+  math.log2:
+    any: true
+  math.lerp:
+    any: true
+  coroutine.close:
+    any: true
+  coroutine.running:
+    any: true
+  coroutine.isyieldable:
+    any: true
+  utf8:
+    any: true
+  bit32:
+    any: true
+  buffer:
+    any: true
+  Vector3int16:
+    any: true
+  Vector2int16:
+    any: true
+  Region3int16:
+    any: true
+  SharedTable:
+    any: true
+  PathWaypoint:
+    any: true
+  os.date:
+    any: true
+  os.time:
+    any: true
+  table.pack:
+    any: true
+  debug.traceback:
+    any: true
+  string.pack:
+    any: true
