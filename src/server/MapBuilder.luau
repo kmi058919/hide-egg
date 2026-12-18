@@ -1,6 +1,8 @@
 --!nonstrict
 -- Builds the grey-box map from SpotLayout data. All parts are anchored.
 
+local Reach = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Logic.Reach)
+
 local MapBuilder = {}
 
 local WALL_THICKNESS = 2
@@ -35,18 +37,18 @@ local function vec(v): Vector3
 	return Vector3.new(v.x, v.y, v.z)
 end
 
-local function addPrompt(body: Part, name: string, actionText: string, key: Enum.KeyCode, openTime: number)
+local function addPrompt(anchor: Attachment, name: string, actionText: string, key: Enum.KeyCode, openTime: number)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = name
 	prompt.ActionText = actionText
-	prompt.ObjectText = body.Parent.Name
+	prompt.ObjectText = anchor.Parent.Parent.Name
 	prompt.KeyboardKeyCode = key
 	prompt.HoldDuration = openTime
 	prompt.RequiresLineOfSight = false
 	prompt.MaxActivationDistance = 10
 	prompt.Style = Enum.ProximityPromptStyle.Custom
 	prompt.Enabled = true
-	prompt.Parent = body
+	prompt.Parent = anchor
 end
 
 local function buildRooms(layout, parent: Instance)
@@ -106,9 +108,14 @@ local function buildSpots(layout, parent: Instance)
 		model:SetAttribute("OpenTime", s.openTime)
 		local body = box(model, "Body", vec(s.pos), vec(s.size), ELEMENT_COLOR[s.element])
 		model.PrimaryPart = body
-		addPrompt(body, "Search", "Search", Enum.KeyCode.E, s.openTime)
-		addPrompt(body, "Hide", "Hide egg", Enum.KeyCode.E, s.openTime)
-		addPrompt(body, "Fake", "Fake hide", Enum.KeyCode.F, s.openTime)
+		-- Prompts hang on a reachable point of the surface, not the box centre.
+		local anchor = Instance.new("Attachment")
+		anchor.Name = "PromptPoint"
+		anchor.WorldPosition = vec(Reach.promptPoint(s))
+		anchor.Parent = body
+		addPrompt(anchor, "Search", "Search", Enum.KeyCode.E, s.openTime)
+		addPrompt(anchor, "Hide", "Hide egg", Enum.KeyCode.E, s.openTime)
+		addPrompt(anchor, "Fake", "Fake hide", Enum.KeyCode.F, s.openTime)
 		model.Parent = parent
 		models[s.id] = model
 	end

@@ -11,6 +11,7 @@ local Config = require(Shared.Logic.Config)
 local Rules = require(Shared.Logic.Rules)
 local EventRouter = require(Shared.Logic.EventRouter)
 local StateView = require(Shared.Logic.StateView)
+local Reach = require(Shared.Logic.Reach)
 
 local MAX_DISTANCE = 12
 
@@ -30,26 +31,35 @@ local function rootPosition(player: Player): Vector3?
 	return root and root.Position
 end
 
-local function within(player: Player, part: BasePart?): boolean
-	local pos = rootPosition(player)
-	return pos ~= nil and part ~= nil and (pos - part.Position).Magnitude <= MAX_DISTANCE
+local function toVec(v: Vector3)
+	return { x = v.X, y = v.Y, z = v.Z }
 end
 
+-- Distance from the player's root to the nearest point of the part's box (parts are axis-aligned).
+local function within(player: Player, part: BasePart?): boolean
+	local pos = rootPosition(player)
+	if pos == nil or part == nil then
+		return false
+	end
+	local box = { pos = toVec(part.Position), size = toVec(part.Size) }
+	return Reach.closestPointDistance(box, toVec(pos)) <= MAX_DISTANCE
+end
+
+-- Carry state reaches only the owning client (private State message); nothing about it is replicated to others.
 local function refresh(userId: number)
 	local player = Players:GetPlayerByUserId(userId)
 	if player == nil then
 		return
 	end
-	local state = StateView.forPlayer(theWorld, userId)
-	local carry = "none"
-	local element = ""
-	if state.carry ~= nil then
-		carry = if state.carry.own then "own" else "other"
-		element = state.carry.element
-	end
-	player:SetAttribute("Carry", carry)
-	player:SetAttribute("CarryElement", element)
-	Net.get("Notify"):FireClient(player, { type = "State", state = state })
+	Net.get("Notify"):FireClient(player, { type = "State", state = StateView.forPlayer(theWorld, userId) })
+end
+
+function Interact.sendState(player: Player)
+	refresh(player.UserId)
+end
+
+local function fail(userId: number, err: string)
+	Interact.apply({ ok = false, err = err, events = {} }, userId)
 end
 
 -- Send a world result to the right players. A failure goes back to the acting player only.
@@ -105,24 +115,24 @@ local function onTriggered(prompt: ProximityPrompt, player: Player)
 	end
 	local userId = player.UserId
 	if rec == nil then
-		Interact.apply({ ok = false, err = "hold_too_short", events = {} }, userId)
+		fail(userId, "hold_too_short")
 		return
 	end
 	local endAt = Rules.holdEnd(rec.began, rec.ended, os.clock())
 	if not Rules.holdValid(rec.began, endAt, prompt.HoldDuration, Config.HOLD_TOLERANCE) then
-		Interact.apply({ ok = false, err = "hold_too_short", events = {} }, userId)
+		fail(userId, "hold_too_short")
 		return
 	end
-	local body = prompt.Parent
+	local body = prompt.Parent and prompt.Parent.Parent -- prompt -> PromptPoint attachment -> Body
 	local model = body and body.Parent
 	local spotId = model and model:GetAttribute("SpotId")
 	local method = ACTIONS[prompt.Name]
 	if spotId == nil or method == nil or not within(player, body) then
-		Interact.apply({ ok = false, err = "too_far", events = {} }, userId)
+		fail(userId, "too_far")
 		return
 	end
 	if not table.find(theWorld:promptsFor(userId), PROMPT_ACTION[prompt.Name]) then
-		Interact.apply({ ok = false, err = "not_available", events = {} }, userId)
+		fail(userId, "not_available")
 		return
 	end
 	Interact.apply(theWorld[method](theWorld, userId, spotId), userId)
@@ -153,13 +163,15 @@ local function nestAction(player: Player, action, eggId)
 	local rec = theWorld.players[userId]
 	local nestPart = rec and rec.nestId and theMap.nestParts[rec.nestId]
 	if nestPart == nil or not within(player, nestPart) then
-		Interact.apply({ ok = false, err = "too_far", events = {} }, userId)
+		fail(userId, "too_far")
 		return
 	end
 	if action == "take" then
 		Interact.apply(theWorld:takeFromNest(userId, eggId), userId)
 	elseif action == "hatch" then
 		Interact.apply(theWorld:hatch(userId, eggId), userId)
+	else
+		fail(userId, "bad_action")
 	end
 end
 

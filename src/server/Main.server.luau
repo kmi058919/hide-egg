@@ -43,6 +43,7 @@ local function spawnAtNest(player: Player, character: Model)
 	end
 	character:WaitForChild("HumanoidRootPart")
 	character:PivotTo(CFrame.new(nest.Position + Vector3.new(0, 4, 0)))
+	Interact.sendState(player) -- the client may have connected after the join-time State
 end
 
 for id, part in map.nestParts do
