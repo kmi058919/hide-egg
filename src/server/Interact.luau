@@ -21,6 +21,7 @@ local theWorld = nil
 local theMap = nil
 -- holds[player][prompt] = { began = clock, ended = clock? }
 local holds = {}
+local listeners = {}
 
 local ACTIONS = { Search = "search", Hide = "hide", Fake = "fakeHide" }
 local PROMPT_ACTION = { Search = "search", Hide = "hide", Fake = "fake" }
@@ -95,6 +96,14 @@ function Interact.apply(result, actorUserId: number?)
 	for _, id in order do
 		refresh(id)
 	end
+	for _, fn in listeners do
+		fn(result.events, order)
+	end
+end
+
+-- fn(events, affectedUserIds) runs at the end of every apply, after the affected players' State refresh.
+function Interact.onApply(fn)
+	table.insert(listeners, fn)
 end
 
 -- For changes whose effects reach players the events do not name (e.g. a player leaving).
@@ -108,21 +117,9 @@ function Interact.forget(player: Player)
 	holds[player] = nil
 end
 
-local function onTriggered(prompt: ProximityPrompt, player: Player)
-	local rec = holds[player] and holds[player][prompt]
-	if holds[player] then
-		holds[player][prompt] = nil
-	end
+-- Spot prompt: runs after the hold has been validated.
+local function onSpotValid(prompt: ProximityPrompt, player: Player)
 	local userId = player.UserId
-	if rec == nil then
-		fail(userId, "hold_too_short")
-		return
-	end
-	local endAt = Rules.holdEnd(rec.began, rec.ended, os.clock())
-	if not Rules.holdValid(rec.began, endAt, prompt.HoldDuration, Config.HOLD_TOLERANCE) then
-		fail(userId, "hold_too_short")
-		return
-	end
 	local body = prompt.Parent and prompt.Parent.Parent -- prompt -> PromptPoint attachment -> Body
 	local model = body and body.Parent
 	local spotId = model and model:GetAttribute("SpotId")
@@ -138,7 +135,8 @@ local function onTriggered(prompt: ProximityPrompt, player: Player)
 	Interact.apply(theWorld[method](theWorld, userId, spotId), userId)
 end
 
-local function hookPrompt(prompt: ProximityPrompt)
+-- Records began/ended per player (order independent) and calls onValid(player) only after a long enough hold.
+function Interact.hookHold(prompt: ProximityPrompt, onValid: (Player) -> ())
 	prompt.PromptButtonHoldBegan:Connect(function(player)
 		holds[player] = holds[player] or {}
 		holds[player][prompt] = { began = os.clock(), ended = nil }
@@ -150,7 +148,20 @@ local function hookPrompt(prompt: ProximityPrompt)
 		end
 	end)
 	prompt.Triggered:Connect(function(player)
-		onTriggered(prompt, player)
+		local rec = holds[player] and holds[player][prompt]
+		if holds[player] then
+			holds[player][prompt] = nil
+		end
+		if rec == nil then
+			fail(player.UserId, "hold_too_short")
+			return
+		end
+		local endAt = Rules.holdEnd(rec.began, rec.ended, os.clock())
+		if not Rules.holdValid(rec.began, endAt, prompt.HoldDuration, Config.HOLD_TOLERANCE) then
+			fail(player.UserId, "hold_too_short")
+			return
+		end
+		onValid(player)
 	end)
 end
 
@@ -183,7 +194,9 @@ function Interact.start(world, map)
 	for _, model in map.spotModels do
 		for _, child in model:GetDescendants() do
 			if child:IsA("ProximityPrompt") then
-				hookPrompt(child)
+				Interact.hookHold(child, function(player)
+					onSpotValid(child, player)
+				end)
 			end
 		end
 	end
@@ -206,7 +219,7 @@ function Interact.start(world, map)
 	Net.get("HatchRequest").OnServerEvent:Connect(function(player, eggId)
 		nestAction(player, "hatch", eggId)
 	end)
-	-- The Dash remote is created above but handled by the dash service (Task 7).
+	-- The Dash remote is created above and handled by DashService.
 end
 
 return Interact

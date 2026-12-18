@@ -11,6 +11,10 @@ local EggWorld = require(Shared.Logic.EggWorld)
 
 local MapBuilder = require(script.Parent.MapBuilder)
 local Interact = require(script.Parent.Interact)
+local CarryView = require(script.Parent.CarryView)
+local DropView = require(script.Parent.DropView)
+local DashService = require(script.Parent.DashService)
+local DebugCommands = require(script.Parent.DebugCommands)
 
 local TOUCH_DEBOUNCE = 1
 
@@ -28,6 +32,19 @@ local world = EggWorld.new({
 	isStudio = RunService:IsStudio(),
 })
 Interact.start(world, map)
+DropView.start(world)
+DashService.start(world)
+DebugCommands.start(world)
+
+-- Carry visuals follow the world: every apply refreshes the players its events touch.
+Interact.onApply(function(_, affected)
+	for _, userId in affected do
+		local p = Players:GetPlayerByUserId(userId)
+		if p ~= nil then
+			CarryView.refresh(p, world)
+		end
+	end
+end)
 
 local lastTouch = {}
 
@@ -69,6 +86,10 @@ end
 local function onPlayerAdded(player: Player)
 	player.CharacterAdded:Connect(function(character)
 		spawnAtNest(player, character)
+		-- A respawn builds a new character: put the egg, glow and speed back on it.
+		character:WaitForChild("Humanoid")
+		character:WaitForChild("HumanoidRootPart")
+		CarryView.refresh(player, world)
 	end)
 	Interact.apply(world:addPlayer(player.UserId), player.UserId)
 	if player.Character ~= nil then
@@ -84,7 +105,11 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	Interact.apply(world:removePlayer(player.UserId), player.UserId)
 	Interact.refreshAll()
+	for _, other in Players:GetPlayers() do
+		CarryView.refresh(other, world)
+	end
 	Interact.forget(player)
+	CarryView.forget(player)
 	lastTouch[player] = nil
 end)
 
