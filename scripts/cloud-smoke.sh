@@ -8,7 +8,14 @@ V=""
 for a in "$@"; do
 	case "$a" in
 	--dry-run) DRY=1 ;;
-	*) V="$a" ;;
+	*)
+		if [[ "$a" =~ ^[0-9]+$ && -z "$V" ]]; then
+			V="$a"
+		else
+			echo "usage: scripts/cloud-smoke.sh [--dry-run] [versionNumber]" >&2
+			exit 64
+		fi
+		;;
 	esac
 done
 # shellcheck source=scripts/cloud-config.sh
@@ -65,11 +72,22 @@ echo "task: $TASK"
 
 STATE=$(printf '%s' "$RESP" | jq -r '.state // "UNKNOWN"')
 TASK_JSON=$RESP
+FAILS=0
 for _ in $(seq 1 100); do # 100 x 3 s = 5 min
 	case "$STATE" in COMPLETE | FAILED | CANCELLED) break ;; esac
-	sleep 3
-	TASK_JSON=$(call GET "$API/$TASK")
-	STATE=$(printf '%s' "$TASK_JSON" | jq -r '.state // "UNKNOWN"')
+	sleep "${POLL_SLEEP:-3}"
+	if NEW=$(call GET "$API/$TASK"); then
+		FAILS=0
+		TASK_JSON=$NEW
+		STATE=$(printf '%s' "$TASK_JSON" | jq -r '.state // "UNKNOWN"')
+	else
+		FAILS=$((FAILS + 1))
+		echo "poll failed ($FAILS in a row)" >&2
+		if [ "$FAILS" -ge 5 ]; then
+			echo "giving up after 5 consecutive poll failures" >&2
+			exit 1
+		fi
+	fi
 done
 echo "state: $STATE"
 case "$STATE" in COMPLETE | FAILED | CANCELLED) ;; *)
@@ -78,13 +96,17 @@ case "$STATE" in COMPLETE | FAILED | CANCELLED) ;; *)
 	;;
 esac
 
-LOGS=$(call GET "$API/$TASK/logs")
-LOGTEXT=$(printf '%s' "$LOGS" | jq -r '.luauExecutionSessionTaskLogs[]?.messages[]?')
-printf '%s\n' "$LOGTEXT"
 printf '%s' "$TASK_JSON" | jq -r 'if .error then "error: \(.error | tojson)" else empty end'
+LOGTEXT=""
+if LOGS=$(call GET "$API/$TASK/logs"); then
+	LOGTEXT=$(printf '%s' "$LOGS" | jq -r '.luauExecutionSessionTaskLogs[]?.messages[]?')
+else
+	echo "could not fetch logs (continuing)" >&2
+fi
+printf '%s\n' "$LOGTEXT"
 RESULTS=$(printf '%s' "$TASK_JSON" | jq -r '.output.results // [] | map(tostring) | join("\n")')
 
-if [ "$STATE" = COMPLETE ] && printf '%s\n%s\n' "$LOGTEXT" "$RESULTS" | grep -q 'SMOKE OK'; then
+if [ "$STATE" = COMPLETE ] && grep -q 'SMOKE OK' <<<"$LOGTEXT"$'\n'"$RESULTS"; then
 	echo "SMOKE OK (cloud)"
 	exit 0
 fi

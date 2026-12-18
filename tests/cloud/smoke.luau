@@ -15,13 +15,21 @@ local function check(name: string, cond: boolean, detail: any?)
 	end
 end
 
+local function need(parent: Instance, name: string): Instance
+	local child = parent:WaitForChild(name, 5)
+	if child == nil then
+		error("missing " .. parent:GetFullName() .. "." .. name .. " (not in the published place?)")
+	end
+	return child
+end
+
 local ok, err = pcall(function()
-	local Logic = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Logic")
-	local Config = require(Logic:WaitForChild("Config"))
-	local Rules = require(Logic:WaitForChild("Rules"))
-	local SpotLayout = require(Logic:WaitForChild("SpotLayout"))
-	local EggWorld = require(Logic:WaitForChild("EggWorld"))
-	local MapBuilder = require(ServerScriptService:WaitForChild("Server"):WaitForChild("MapBuilder"))
+	local Logic = need(need(ReplicatedStorage, "Shared"), "Logic")
+	local Config = require(need(Logic, "Config"))
+	local Rules = require(need(Logic, "Rules"))
+	local SpotLayout = require(need(Logic, "SpotLayout"))
+	local EggWorld = require(need(Logic, "EggWorld"))
+	local MapBuilder = require(need(need(ServerScriptService, "Server"), "MapBuilder"))
 	check("modules required", true)
 
 	if Workspace:FindFirstChild("Map") == nil then

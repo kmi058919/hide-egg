@@ -3,7 +3,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DRY=0
-[ "${1:-}" = "--dry-run" ] && DRY=1
+case "${1:-}" in
+"") ;;
+--dry-run) DRY=1 ;;
+*)
+	echo "usage: scripts/publish.sh [--dry-run]" >&2
+	exit 64
+	;;
+esac
+[ "$#" -le 1 ] || { echo "usage: scripts/publish.sh [--dry-run]" >&2; exit 64; }
 # shellcheck source=scripts/cloud-config.sh
 source scripts/cloud-config.sh
 
