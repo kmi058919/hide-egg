@@ -42,6 +42,7 @@ function DropView.start(world)
 		prompt.RequiresLineOfSight = false
 		prompt.MaxActivationDistance = 10
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.Style = Enum.ProximityPromptStyle.Custom
 		prompt.Parent = part
 
 		Interact.hookHold(prompt, function(player)
