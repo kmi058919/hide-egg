@@ -7,7 +7,7 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 	local codes = {
 		"carrying", "cooldown", "immune", "locked", "no_nest", "not_carrying", "not_dashing", "not_found",
 		"not_in_nest", "not_own", "self", "slots_full", "unknown_player", "unknown_spot", "bad_action",
-		"not_available", "too_far", "bad_args",
+		"not_available", "too_far", "bad_args", "hold_too_short",
 	}
 
 	test("every error code has its own text", function()
@@ -57,6 +57,30 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		T.eq(Messages.forEvent({ type = "Dashed", playerId = ME }, ME), nil)
 		T.eq(Messages.forEvent({ type = "EggRemoved", eggId = "e1" }, ME), nil)
 		T.eq(Messages.forEvent({ type = "PlayerEggsReturned", playerId = ME }, ME), nil)
+	end)
+
+	test("no shell suffix when nothing was paid", function()
+		local e = { type = "EggFound", finderId = ME, originalOwnerId = OTHER, rankIndex = 0, shells = 0 }
+		T.eq(Messages.forEvent(e, OTHER), { kind = "banner", text = "Your egg was found!" })
+	end)
+
+	test("personal toasts reach only the player they name", function()
+		local cases = {
+			{ { type = "EggPicked", playerId = ME }, "Picked up an egg" },
+			{ { type = "EggRecovered", playerId = ME }, "Got your egg back" },
+			{ { type = "EggRetrieved", playerId = ME }, "Got your egg back" },
+			{ { type = "EggReturned", ownerId = ME }, "Your egg returned to you" },
+			{ { type = "EggStored", playerId = ME }, "Egg stored in your nest" },
+			{ { type = "EggTaken", playerId = ME }, "Egg on your back" },
+			{ { type = "EggGiven", playerId = ME }, "You got an egg" },
+			{ { type = "NestAssigned", playerId = ME, nestId = 3 }, "Nest 3 is yours" },
+			{ { type = "SearchEmpty", playerId = ME, coins = 0, shell = true }, "Nothing here, but you found a shell!" },
+			{ { type = "FakeHide", playerId = ME }, "Fake hide!" },
+		}
+		for _, c in cases do
+			T.eq(Messages.forEvent(c[1], ME), { kind = "toast", text = c[2] }, c[1].type)
+			T.eq(Messages.forEvent(c[1], OTHER), nil, c[1].type .. " leaked")
+		end
 	end)
 
 	test("rank names", function()

@@ -3,6 +3,7 @@
 -- Prompt `Enabled` is changed locally only; the server still validates every action.
 
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -73,6 +74,8 @@ function PromptView.start()
 		bb.Name = "Prompt"
 		bb.Adornee = prompt.Parent
 		bb.Size = UDim2.fromOffset(200, 64)
+		local off = PromptRules.cardOffset(prompt.Name)
+		bb.SizeOffset = Vector2.new(off.x, off.y)
 		bb.AlwaysOnTop = true
 		bb.Active = true
 		bb.ResetOnSpawn = false
@@ -95,12 +98,15 @@ function PromptView.start()
 		key.Font = Enum.Font.GothamBold
 		key.TextSize = 18
 		key.Text = if prompt.KeyboardKeyCode == Enum.KeyCode.Unknown then "" else prompt.KeyboardKeyCode.Name
+		-- The key letter only helps keyboard players; touch and gamepad show the action text alone.
+		local showKey = UserInputService.KeyboardEnabled and key.Text ~= ""
+		key.Visible = showKey
 		key.Parent = button
 		round(key, UDim.new(1, 0))
 
 		local label = Instance.new("TextLabel")
-		label.Size = UDim2.new(1, -62, 0, 34)
-		label.Position = UDim2.fromOffset(54, 6)
+		label.Size = UDim2.new(1, if showKey then -62 else -16, 0, 34)
+		label.Position = UDim2.fromOffset(if showKey then 54 else 8, 6)
 		label.BackgroundTransparency = 1
 		label.TextColor3 = INK
 		label.Font = Enum.Font.GothamBold
@@ -110,8 +116,8 @@ function PromptView.start()
 
 		-- Hold progress bar along the bottom of the card.
 		local track = Instance.new("Frame")
-		track.Size = UDim2.new(1, -62, 0, 8)
-		track.Position = UDim2.new(0, 54, 1, -18)
+		track.Size = UDim2.new(1, if showKey then -62 else -16, 0, 8)
+		track.Position = UDim2.new(0, if showKey then 54 else 8, 1, -18)
 		track.BackgroundColor3 = Color3.fromRGB(229, 224, 245)
 		track.BorderSizePixel = 0
 		track.Parent = button

@@ -51,7 +51,11 @@ function Messages.forEvent(event: { [string]: any }, myUserId: number): Message?
 		if event.finderId == myUserId then
 			return banner("You found an egg! " .. Messages.rankName(event.rankIndex))
 		elseif event.originalOwnerId == myUserId then
-			return banner(string.format("Your egg was found! +%d shells", event.shells or 0))
+			local shells = event.shells or 0
+			if shells <= 0 then
+				return banner("Your egg was found!")
+			end
+			return banner(string.format("Your egg was found! +%d shells", shells))
 		end
 	elseif t == "EggDropped" then
 		if event.droppedBy == myUserId then

@@ -45,6 +45,13 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		T.eq(PromptRules.enabled({ carry = { own = false, element = "fire" } }), { Search = false, Hide = false, Fake = false })
 	end)
 
+	test("card offsets separate Hide and Fake, others centred", function()
+		local h, f = PromptRules.cardOffset("Hide"), PromptRules.cardOffset("Fake")
+		T.truthy(math.abs(h.y - f.y) >= 1, "cards must not overlap")
+		T.eq(PromptRules.cardOffset("Search"), { x = 0, y = 0 })
+		T.eq(PromptRules.cardOffset("PickUp"), { x = 0, y = 0 })
+	end)
+
 	test("x2 only for matching non-plain element", function()
 		T.truthy(PromptRules.doubled({ carry = { own = true, element = "fire" } }, "fire"))
 		T.truthy(not PromptRules.doubled({ carry = { own = true, element = "fire" } }, "grass"))

@@ -16,6 +16,7 @@ local NestPanel = require(script.Parent.NestPanel)
 
 local INK = Color3.fromRGB(30, 26, 51)
 local COOLDOWN = 10
+local PENDING_SECONDS = 0.5
 local DESIGN = Vector2.new(960, 540) -- the mockup's screen size; the HUD scales from it
 local TOAST_SECONDS = 2.5
 local BANNER_SECONDS = 3.5
@@ -245,14 +246,17 @@ function Hud.start()
 	local cooldowns = {} -- name -> { endsAt, shade, count }
 	local function startCooldown(name: string)
 		local c = cooldowns[name]
+		c.pendingUntil = nil
 		c.endsAt = os.clock() + COOLDOWN
 		c.shade.Visible = true
 	end
 	local function fire(name: string)
 		local c = cooldowns[name]
-		if c.endsAt ~= nil then
+		local now = os.clock()
+		if c.endsAt ~= nil or (c.pendingUntil ~= nil and now < c.pendingUntil) then
 			return
 		end
+		c.pendingUntil = now + PENDING_SECONDS -- a double tap must not turn the result into a cooldown error
 		Net.get(name):FireServer()
 	end
 
@@ -312,6 +316,11 @@ function Hud.start()
 			startCooldown("Ping")
 		elseif event.type == "Dashed" and event.playerId == localPlayer.UserId then
 			startCooldown("Dash")
+		end
+		if event.type == "Error" then
+			for _, c in cooldowns do
+				c.pendingUntil = nil
+			end
 		end
 		local msg = Messages.forEvent(event, localPlayer.UserId)
 		if msg == nil then

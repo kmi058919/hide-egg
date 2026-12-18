@@ -23,4 +23,14 @@ function PromptRules.doubled(state: any, spotElement: string?): boolean
 	return c ~= nil and spotElement ~= nil and c.element ~= "plain" and c.element == spotElement
 end
 
+-- Card position as a fraction of the card size, so cards sharing one anchor (Hide and Fake) never overlap.
+function PromptRules.cardOffset(promptName: string): { x: number, y: number }
+	if promptName == "Hide" then
+		return { x = 0, y = -0.55 }
+	elseif promptName == "Fake" then
+		return { x = 0, y = 0.55 }
+	end
+	return { x = 0, y = 0 }
+end
+
 return PromptRules
