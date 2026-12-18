@@ -19,7 +19,7 @@ function CarryPlan.compute(info: Info?, now: number): Plan
 		hasEgg = true,
 		showEgg = not faking,
 		glow = info.glowing and not faking,
-		speed = BASE_SPEED * info.speedFactor,
+		speed = if faking then BASE_SPEED else BASE_SPEED * info.speedFactor, -- a slowed carrier with no egg would give the fake away
 		hideUntil = if faking then info.fakeUntil else nil,
 	}
 end
