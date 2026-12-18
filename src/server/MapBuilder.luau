@@ -39,7 +39,7 @@ local function vec(v): Vector3
 	return Vector3.new(v.x, v.y, v.z)
 end
 
-local function addPrompt(anchor: Attachment, name: string, actionText: string, key: Enum.KeyCode, openTime: number)
+local function addPrompt(anchor: Attachment, name: string, actionText: string, key: Enum.KeyCode, openTime: number): ProximityPrompt
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = name
 	prompt.ActionText = actionText
@@ -51,6 +51,7 @@ local function addPrompt(anchor: Attachment, name: string, actionText: string, k
 	prompt.Style = Enum.ProximityPromptStyle.Custom
 	prompt.Enabled = true
 	prompt.Parent = anchor
+	return prompt
 end
 
 local function buildRooms(layout, parent: Instance)
@@ -135,8 +136,13 @@ local function buildSpots(layout, parent: Instance)
 		anchor.WorldPosition = vec(Reach.promptPoint(s))
 		anchor.Parent = body
 		addPrompt(anchor, "Search", "Search", Enum.KeyCode.E, s.openTime)
-		addPrompt(anchor, "Hide", "Hide egg", Enum.KeyCode.E, s.openTime)
-		addPrompt(anchor, "Fake", "Fake hide", Enum.KeyCode.F, s.openTime)
+		-- Hide and Fake show together: AlwaysShow so one never hides the other (phone/gamepad), and
+		-- separate gamepad buttons (Hide keeps the default ButtonX, Fake uses ButtonY).
+		local hide = addPrompt(anchor, "Hide", "Hide egg", Enum.KeyCode.E, s.openTime)
+		hide.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
+		local fake = addPrompt(anchor, "Fake", "Fake hide", Enum.KeyCode.F, s.openTime)
+		fake.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
+		fake.GamepadKeyCode = Enum.KeyCode.ButtonY
 		model.Parent = parent
 		models[s.id] = model
 	end

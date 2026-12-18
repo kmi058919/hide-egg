@@ -65,6 +65,9 @@ end
 
 -- Send a world result to the right players. A failure goes back to the acting player only.
 function Interact.apply(result, actorUserId: number?)
+	if result.ok and #result.events == 0 then
+		return -- nothing happened (e.g. an idle Heartbeat tick): no messages, refreshes or listeners
+	end
 	local notify = Net.get("Notify")
 	local affected = {}
 	local order = {}

@@ -16,5 +16,7 @@ return {
 	RESEARCH_COOLDOWN = 30,
 	EMPTY_REWARD = { coinChance = 0.20, coinMin = 10, coinMax = 30, shellChance = 0.03 },
 	HOLD_TOLERANCE = 0.25,
-	TEST_MODE = false,
+	-- TEST_MODE must be false before launch. It is true on this branch so the private test experience
+	-- (not Studio) uses THRESHOLDS_TEST (Rules.thresholds).
+	TEST_MODE = true,
 }

@@ -13,6 +13,7 @@ local Interact = require(script.Parent.Interact)
 
 local SPEED = 60
 local HIT_RADIUS = 6
+local MAX_ACCEL = 2000 -- studs/s^2: reaches dash speed in a few frames, but the force stays finite
 
 local DashService = {}
 
@@ -40,13 +41,17 @@ local function burst(world, player: Player, root: BasePart)
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "DashAttachment"
 	attachment.Parent = root
+	-- Plane mode drives only the horizontal X/Z velocity, so gravity still acts on Y (no hovering off ledges).
+	local dir = flat.Unit
 	local velocity = Instance.new("LinearVelocity")
 	velocity.Name = "DashVelocity"
 	velocity.Attachment0 = attachment
 	velocity.RelativeTo = Enum.ActuatorRelativeTo.World
-	velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
-	velocity.VectorVelocity = flat.Unit * SPEED
-	velocity.MaxForce = math.huge
+	velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+	velocity.PrimaryTangentAxis = Vector3.new(1, 0, 0)
+	velocity.SecondaryTangentAxis = Vector3.new(0, 0, 1)
+	velocity.PlaneVelocity = Vector2.new(dir.X, dir.Z) * SPEED
+	velocity.MaxForce = root.AssemblyMass * MAX_ACCEL
 	velocity.Parent = root
 
 	local dasherId = player.UserId

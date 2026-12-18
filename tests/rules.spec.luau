@@ -25,7 +25,9 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 			{ coinChance = 0.20, coinMin = 10, coinMax = 30, shellChance = 0.03 }
 		)
 		T.eq(Config.HOLD_TOLERANCE, 0.25)
-		T.eq(Config.TEST_MODE, false)
+		-- core-loop-greybox ships to the private test experience with test thresholds (must be false before launch)
+		T.eq(Config.TEST_MODE, true)
+		T.eq(Rules.thresholds(Config, false), Config.THRESHOLDS_TEST)
 	end)
 
 	test("rankIndex boundaries", function()
@@ -86,7 +88,10 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 
 	test("thresholds selection", function()
 		T.eq(Rules.thresholds(Config, true), Config.THRESHOLDS_TEST)
-		T.eq(Rules.thresholds(Config, false), Config.THRESHOLDS_LAUNCH)
+		-- the launch build (TEST_MODE = false) outside Studio uses the launch thresholds
+		local launchConfig = table.clone(Config)
+		launchConfig.TEST_MODE = false
+		T.eq(Rules.thresholds(launchConfig, false), Config.THRESHOLDS_LAUNCH)
 		local testMode = { TEST_MODE = true, THRESHOLDS_TEST = { 1 }, THRESHOLDS_LAUNCH = { 2 } }
 		T.eq(Rules.thresholds(testMode, false), { 1 })
 		local off = { TEST_MODE = false, THRESHOLDS_TEST = { 1 }, THRESHOLDS_LAUNCH = { 2 } }

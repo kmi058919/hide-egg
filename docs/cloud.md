@@ -7,6 +7,8 @@
 
 Both scripts exit 2 with `cloud.json missing: ...` if `cloud.json` is missing or still holds zeros.
 
+**Test mode:** `Config.TEST_MODE` is `true` on this branch, so the published test place uses the short test rank thresholds. It must be set to `false` before launch.
+
 ## Commands
 ```
 scripts/publish.sh --dry-run        # runs scripts/check.sh, prints method, URL, file size; sends nothing
