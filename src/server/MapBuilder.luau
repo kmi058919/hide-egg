@@ -125,9 +125,9 @@ end
 local function buildNests(layout, parent: Instance)
 	local parts = {}
 	for _, n in layout.nests do
-		-- Nest points sit against a wall: put the pad a little way into the room.
-		local centre = vec(n.pos) + vec(n.facing) * 4 + Vector3.new(0, 0.5, 0)
-		local pad = box(parent, "Nest_" .. n.id, centre, Vector3.new(8, 1, 8), Color3.fromRGB(205, 190, 150))
+		-- Nest points sit against a wall: the pad lies a little way into the room (SpotLayout.nestPad).
+		local padBox = layout.nestPad(n)
+		local pad = box(parent, "Nest_" .. n.id, vec(padBox.pos), vec(padBox.size), Color3.fromRGB(205, 190, 150))
 		pad.CanCollide = false
 		pad:SetAttribute("NestId", n.id)
 

@@ -1,6 +1,7 @@
 --!strict
 local TestKit = require("./TestKit")
 local SpotLayout = require("../src/shared/Logic/SpotLayout")
+local Reach = require("../src/shared/Logic/Reach")
 
 local function inside(p: SpotLayout.Vec3, room: { min: SpotLayout.Vec3, max: SpotLayout.Vec3 }): boolean
 	return p.x >= room.min.x
@@ -17,6 +18,16 @@ end
 
 local function dist2d(a: SpotLayout.Vec3, b: SpotLayout.Vec3): number
 	return math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
+end
+
+-- Two axis-aligned boxes share interior volume.
+local function overlaps(a: any, b: any): boolean
+	for _, k in { "x", "y", "z" } do
+		if math.abs(a.pos[k] - b.pos[k]) >= (a.size[k] + b.size[k]) / 2 then
+			return false
+		end
+	end
+	return true
 end
 
 return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
@@ -129,6 +140,32 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 			T.truthy(inside(ahead, SpotLayout.rooms[room]), "nest " .. n.id .. " faces a wall")
 		end
 		T.truthy(perRoom.living >= 4 and perRoom.kids >= 4, "nests spread over both rooms")
+	end)
+
+	test("nest pads sit in front of the wall; spawns are off the pad but near it", function()
+		local NEST_REACH = 12 -- Interact's nest action range (closest point of the pad)
+		local PANEL_SHOW = 10 -- NestPanel shows within this distance of the pad centre
+		local HRP = 3
+		for _, n in SpotLayout.nests do
+			local pad = SpotLayout.nestPad(n)
+			T.eq(pad.size, { x = 8, y = 1, z = 8 }, "nest " .. n.id)
+			T.eq(pad.pos.y, 0.5, "pad rests on the floor")
+			local sp = SpotLayout.spawnPoint(n)
+			T.eq(sp, { x = n.pos.x + n.facing.x * 10, y = 0, z = n.pos.z + n.facing.z * 10 }, "nest " .. n.id)
+			local room = if n.pos.x < 260 then "living" else "kids"
+			T.truthy(inside(sp, SpotLayout.rooms[room]), "spawn of nest " .. n.id .. " outside its room")
+			-- standing at the spawn does not touch the pad (character half-width about 2)
+			local gap = math.max(math.abs(sp.x - pad.pos.x) - pad.size.x / 2, math.abs(sp.z - pad.pos.z) - pad.size.z / 2)
+			T.truthy(gap >= 2, "spawn of nest " .. n.id .. " touches the pad")
+			local hrp = { x = sp.x, y = HRP, z = sp.z }
+			T.truthy(Reach.closestPointDistance(pad, hrp) <= NEST_REACH, "nest " .. n.id .. " actions out of reach")
+			T.truthy(dist(hrp, pad.pos) <= PANEL_SHOW, "nest " .. n.id .. " panel hidden at spawn")
+			-- nothing solid stands on the spawn
+			local body = { pos = { x = sp.x, y = HRP, z = sp.z }, size = { x = 4, y = 5, z = 4 } }
+			for _, s in spots do
+				T.truthy(not overlaps(body, s), "spawn of nest " .. n.id .. " inside " .. s.id)
+			end
+		end
 	end)
 
 	test("every box rests on or above the floor", function()

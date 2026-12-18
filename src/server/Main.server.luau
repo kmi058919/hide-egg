@@ -8,6 +8,7 @@ local Config = require(Shared.Logic.Config)
 local Rules = require(Shared.Logic.Rules)
 local SpotLayout = require(Shared.Logic.SpotLayout)
 local EggWorld = require(Shared.Logic.EggWorld)
+local Reach = require(Shared.Logic.Reach)
 
 local MapBuilder = require(script.Parent.MapBuilder)
 local Interact = require(script.Parent.Interact)
@@ -17,6 +18,7 @@ local DashService = require(script.Parent.DashService)
 local DebugCommands = require(script.Parent.DebugCommands)
 
 local TOUCH_DEBOUNCE = 1
+local CLAIM_REACH = 6 -- the server's root must be this close to the pad box to claim (no remote touches)
 
 local map = MapBuilder.build(SpotLayout)
 local rng = Random.new()
@@ -48,21 +50,30 @@ end)
 
 local lastTouch = {}
 
-local function nestPartOf(player: Player): BasePart?
-	local rec = world.players[player.UserId]
-	return rec and rec.nestId and map.nestParts[rec.nestId]
+local nestDefs = {}
+for _, n in SpotLayout.nests do
+	nestDefs[n.id] = n
 end
 
+local function toVec(v: Vector3)
+	return { x = v.X, y = v.Y, z = v.Z }
+end
+
+-- Characters appear on the floor in front of their pad, facing into the room, never on the pad itself.
 local function spawnAtNest(player: Player, character: Model)
-	local nest = nestPartOf(player)
+	local rec = world.players[player.UserId]
+	local nest = rec and rec.nestId and nestDefs[rec.nestId]
 	if nest == nil then
 		return
 	end
 	character:WaitForChild("HumanoidRootPart")
-	character:PivotTo(CFrame.new(nest.Position + Vector3.new(0, 4, 0)))
+	local p = SpotLayout.spawnPoint(nest)
+	local at = Vector3.new(p.x, p.y + 4, p.z)
+	character:PivotTo(CFrame.lookAt(at, at + Vector3.new(nest.facing.x, 0, nest.facing.z)))
 	Interact.sendState(player) -- the client may have connected after the join-time State
 end
 
+-- Touching the own pad only claims a carried non-own egg; own eggs are stored with the panel's Store button.
 for id, part in map.nestParts do
 	part.Touched:Connect(function(hit)
 		local character = hit:FindFirstAncestorOfClass("Model")
@@ -74,12 +85,22 @@ for id, part in map.nestParts do
 		if rec == nil or rec.nestId ~= id then
 			return
 		end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if humanoid == nil or humanoid.Health <= 0 or root == nil then
+			return
+		end
+		-- Touched can be faked from the client: check the server's own view of the root.
+		local pad = { pos = toVec(part.Position), size = toVec(part.Size) }
+		if Reach.closestPointDistance(pad, toVec(root.Position)) > CLAIM_REACH then
+			return
+		end
 		local now = os.clock()
 		if lastTouch[player] ~= nil and now - lastTouch[player] < TOUCH_DEBOUNCE then
 			return
 		end
 		lastTouch[player] = now
-		Interact.apply(world:enterNest(player.UserId), player.UserId)
+		Interact.apply(world:claimCarried(player.UserId), player.UserId)
 	end)
 end
 
@@ -90,7 +111,7 @@ local function dropCarriedFrom(player: Player, character: Model)
 		return -- already left: removePlayer handled the carried egg
 	end
 	local root = character:FindFirstChild("HumanoidRootPart")
-	local pos = root and { x = root.Position.X, y = root.Position.Y, z = root.Position.Z }
+	local pos = root and toVec(root.Position)
 	-- No actor: a death is not an error to show. A missing root means no drop part; tick still returns the egg.
 	Interact.apply(world:dropCarried(player.UserId, pos))
 end

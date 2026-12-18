@@ -236,7 +236,7 @@ function Hud.start()
 			else
 				v.circle.BackgroundColor3 = ELEMENT_COLOR[s.element] or ELEMENT_COLOR.plain
 				v.rank.Text = string.upper(Messages.rankName(s.rankIndex))
-				v.note.Text = if s.onBack then "ON BACK" else ""
+				v.note.Text = Slots.note(s)
 			end
 		end
 	end

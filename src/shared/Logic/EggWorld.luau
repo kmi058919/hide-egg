@@ -564,6 +564,39 @@ function EggWorld.enterNest(self: World, playerId: number): Result
 	return ok({ { type = "EggClaimed", playerId = playerId, eggId = egg.id, rankIndex = self:rankOf(egg) } })
 end
 
+-- Touching the own nest pad: only a carried non-own egg is claimed. An own egg stays on the back
+-- (a fresh join or a Take leaves the player near the pad); storing it is an explicit storeOwn.
+function EggWorld.claimCarried(self: World, playerId: number): Result
+	local rec = self.players[playerId]
+	if rec == nil then
+		return fail("unknown_player")
+	end
+	if rec.nestId == nil then
+		return fail("no_nest")
+	end
+	local egg = self:carried(playerId)
+	if egg == nil or egg.ownerId == playerId then
+		return ok()
+	end
+	return self:enterNest(playerId)
+end
+
+-- The nest panel's Store button: puts the carried own egg into the nest.
+function EggWorld.storeOwn(self: World, playerId: number): Result
+	local rec = self.players[playerId]
+	if rec == nil then
+		return fail("unknown_player")
+	end
+	if rec.nestId == nil then
+		return fail("no_nest")
+	end
+	local egg = self:carried(playerId)
+	if egg == nil or egg.ownerId ~= playerId then
+		return fail("not_carrying")
+	end
+	return self:enterNest(playerId)
+end
+
 function EggWorld.takeFromNest(self: World, playerId: number, eggId: string): Result
 	if self.players[playerId] == nil then
 		return fail("unknown_player")

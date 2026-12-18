@@ -8,13 +8,21 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		return { eggId = id, element = element or "fire", rankIndex = 1, state = state, warmth = 0 }
 	end
 
-	test("always three slots; nest eggs excluded", function()
+	test("always three slots; nest eggs fill a slot marked as in the nest", function()
 		local s = Slots.build({ nestId = 1, eggs = { egg("a", "nest"), egg("b", "hidden") } })
 		T.eq(#s, 3)
-		T.eq(s[1].eggId, "b")
-		T.eq(s[1].onBack, false)
-		T.eq(s[2].eggId, nil)
+		T.eq(s[1], { eggId = "a", element = "fire", rankIndex = 1, onBack = false, inNest = true })
+		T.eq(s[2], { eggId = "b", element = "fire", rankIndex = 1, onBack = false, inNest = false })
+		T.eq(s[3], { onBack = false, inNest = false })
 		T.eq(Slots.build(nil)[3].eggId, nil)
+	end)
+
+	test("three nest eggs show three full slots, like the server counts them", function()
+		local s = Slots.build({ eggs = { egg("a", "nest"), egg("b", "nest"), egg("c", "nest") } })
+		for i = 1, 3 do
+			T.truthy(s[i].eggId ~= nil, "slot " .. i .. " full")
+			T.eq(s[i].inNest, true)
+		end
 	end)
 
 	test("own back egg is marked, other carried egg appended", function()
@@ -24,13 +32,27 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		})
 		T.eq(s[1].onBack, true)
 		T.eq(s[2].onBack, false)
-		T.eq(s[3], { eggId = "x", element = "grass", rankIndex = 2, onBack = true })
+		T.eq(s[3], { eggId = "x", element = "grass", rankIndex = 2, onBack = true, inNest = false })
 	end)
 
 	test("own carried egg is not listed twice", function()
 		local s = Slots.build({ eggs = { egg("a", "back") }, carry = { eggId = "a", element = "fire", rankIndex = 1, own = true } })
 		T.eq(s[1].eggId, "a")
 		T.eq(s[2].eggId, nil)
+	end)
+
+	test("slot notes", function()
+		T.eq(Slots.note({ eggId = "a", onBack = true, inNest = false }), "ON BACK")
+		T.eq(Slots.note({ eggId = "a", onBack = false, inNest = true }), "NEST")
+		T.eq(Slots.note({ eggId = "a", onBack = false, inNest = false }), "")
+		T.eq(Slots.note({ onBack = false, inNest = false }), "")
+	end)
+
+	test("nest panel offers Store only while carrying an own egg", function()
+		T.eq(Slots.canStore(nil), false)
+		T.eq(Slots.canStore({ eggs = {} }), false)
+		T.eq(Slots.canStore({ carry = { own = true } }), true)
+		T.eq(Slots.canStore({ carry = { own = false } }), false)
 	end)
 
 	test("nestEggs", function()

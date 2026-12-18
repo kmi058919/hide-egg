@@ -165,10 +165,10 @@ function Interact.hookHold(prompt: ProximityPrompt, onValid: (Player) -> ())
 	end)
 end
 
--- Take or hatch an egg at the player's own nest. Validates everything the client sent.
+-- Store, take or hatch an egg at the player's own nest. Validates everything the client sent.
 local function nestAction(player: Player, action, eggId)
 	local userId = player.UserId
-	if type(action) ~= "string" or type(eggId) ~= "string" then
+	if type(action) ~= "string" or (action ~= "store" and type(eggId) ~= "string") then
 		return
 	end
 	local rec = theWorld.players[userId]
@@ -177,7 +177,9 @@ local function nestAction(player: Player, action, eggId)
 		fail(userId, "too_far")
 		return
 	end
-	if action == "take" then
+	if action == "store" then
+		Interact.apply(theWorld:storeOwn(userId), userId)
+	elseif action == "take" then
 		Interact.apply(theWorld:takeFromNest(userId, eggId), userId)
 	elseif action == "hatch" then
 		Interact.apply(theWorld:hatch(userId, eggId), userId)

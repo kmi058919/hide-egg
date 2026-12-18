@@ -109,6 +109,20 @@ SpotLayout.nests = {
 	{ id = 10, pos = v(360, 0, 178), facing = v(0, 0, -1) },
 } :: { NestDef }
 
+-- The nest pad: an 8x8 mat on the floor, a little way into the room from the nest point.
+function SpotLayout.nestPad(nest: NestDef): { pos: Vec3, size: Vec3 }
+	return {
+		pos = v(nest.pos.x + nest.facing.x * 4, 0.5, nest.pos.z + nest.facing.z * 4),
+		size = v(8, 1, 8),
+	}
+end
+
+-- Floor point where the player's character appears: in front of the pad, not on it, so arriving
+-- never touches the pad (touching only claims a carried non-own egg).
+function SpotLayout.spawnPoint(nest: NestDef): Vec3
+	return v(nest.pos.x + nest.facing.x * 10, 0, nest.pos.z + nest.facing.z * 10)
+end
+
 SpotLayout.climbs = {
 	{ kind = "steps", pos = v(120, 8, 150), size = v(30, 16, 18) },
 	{ kind = "rope", pos = v(128, 24, 194), size = v(2, 48, 2) },
