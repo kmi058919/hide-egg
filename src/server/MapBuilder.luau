@@ -1,7 +1,9 @@
 --!nonstrict
 -- Builds the grey-box map from SpotLayout data. All parts are anchored.
 
-local Reach = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Logic.Reach)
+local Logic = game:GetService("ReplicatedStorage"):WaitForChild("Shared").Logic
+local Reach = require(Logic.Reach)
+local Climbs = require(Logic.Climbs)
 
 local MapBuilder = {}
 
@@ -81,6 +83,9 @@ local function buildRooms(layout, parent: Instance)
 	marker.CanCollide = false
 end
 
+local CLIMB_COLOR = Color3.fromRGB(135, 135, 150)
+
+-- Steps are stacked risers (<= 2 studs each), ramps are walkable wedges, ropes are climbable trusses.
 local function buildClimbs(layout, parent: Instance)
 	for i, c in layout.climbs do
 		local name = "Climb_" .. c.kind .. "_" .. i
@@ -91,9 +96,25 @@ local function buildClimbs(layout, parent: Instance)
 			truss.Size = vec(c.size)
 			truss.Position = vec(c.pos)
 			truss.Parent = parent
-		else
-			-- Ramps are plain boxes in the grey-box pass.
-			box(parent, name, vec(c.pos), vec(c.size), Color3.fromRGB(135, 135, 150))
+		elseif c.kind == "steps" then
+			local model = Instance.new("Model")
+			model.Name = name
+			for j, r in Climbs.risers(c) do
+				box(model, "Step_" .. j, vec(r.pos), vec(r.size), CLIMB_COLOR)
+			end
+			model.Parent = parent
+		elseif c.kind == "ramp" then
+			-- A WedgePart's tall end is at its local +Z; lookAt points local -Z away from the high end.
+			local w = Climbs.wedge(c)
+			local centre = vec(w.pos)
+			local wedge = Instance.new("WedgePart")
+			wedge.Name = name
+			wedge.Anchored = true
+			wedge.Size = vec(w.size)
+			wedge.CFrame = CFrame.lookAt(centre, centre - vec(w.highDir))
+			wedge.Color = CLIMB_COLOR
+			wedge.Material = Enum.Material.SmoothPlastic
+			wedge.Parent = parent
 		end
 	end
 end

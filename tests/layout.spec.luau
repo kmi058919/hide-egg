@@ -2,6 +2,7 @@
 local TestKit = require("./TestKit")
 local SpotLayout = require("../src/shared/Logic/SpotLayout")
 local Reach = require("../src/shared/Logic/Reach")
+local Climbs = require("../src/shared/Logic/Climbs")
 
 local function inside(p: SpotLayout.Vec3, room: { min: SpotLayout.Vec3, max: SpotLayout.Vec3 }): boolean
 	return p.x >= room.min.x
@@ -23,11 +24,21 @@ end
 -- Two axis-aligned boxes share interior volume.
 local function overlaps(a: any, b: any): boolean
 	for _, k in { "x", "y", "z" } do
-		if math.abs(a.pos[k] - b.pos[k]) >= (a.size[k] + b.size[k]) / 2 then
+		if math.abs(a.pos[k] - b.pos[k]) >= (a.size[k] + b.size[k]) / 2 - 1e-6 then -- touching is fine
 			return false
 		end
 	end
 	return true
+end
+
+-- Gap between two axis-aligned boxes (0 when they touch or overlap).
+local function boxDistance(a: any, b: any): number
+	local sum = 0
+	for _, k in { "x", "y", "z" } do
+		local gap = math.max(0, math.abs(a.pos[k] - b.pos[k]) - (a.size[k] + b.size[k]) / 2)
+		sum += gap * gap
+	end
+	return math.sqrt(sum)
 end
 
 return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
@@ -59,19 +70,92 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		end
 	end)
 
-	test("climb spots are raised and reachable via a climb", function()
+	test("climb spots are raised, floor spots are not", function()
 		for _, s in spots do
 			if s.climb then
 				T.truthy(s.pos.y >= 15, s.id .. " should be raised")
-				local reachable = false
-				for _, c in SpotLayout.climbs do
-					if dist2d(c.pos, s.pos) <= 50 and c.pos.y + c.size.y / 2 >= s.pos.y - 5 then
-						reachable = true
-					end
-				end
-				T.truthy(reachable, s.id .. " has no climb in reach")
 			else
 				T.truthy(s.pos.y < 15, s.id .. " should be on the floor")
+			end
+		end
+	end)
+
+	test("climbs are walkable: risers <= 2 studs, ramps <= 40 deg, ropes are trusses", function()
+		for i, c in SpotLayout.climbs do
+			local name = "climb " .. i .. " (" .. c.kind .. ")"
+			if c.kind == "steps" then
+				T.truthy(Climbs.riserHeight(c) <= Climbs.MAX_RISE + 1e-9, name .. " risers too tall")
+				T.truthy(Climbs.tread(c) >= 1.5, name .. " treads too shallow")
+			elseif c.kind == "ramp" then
+				T.truthy(Climbs.slopeDegrees(c) <= Climbs.MAX_RAMP_DEGREES, name .. " too steep")
+			else
+				T.eq(c.kind, "rope", name)
+				-- TrussPart: 2x2 cross-section, height a multiple of 2, standing on the floor
+				T.eq(c.size.x, 2, name)
+				T.eq(c.size.z, 2, name)
+				T.eq(c.size.y % 2, 0, name .. " height must be even")
+			end
+		end
+	end)
+
+	test("every climb spot has a climb whose top lands within 4 studs of its top face", function()
+		local LAND = 4
+		for _, s in spots do
+			if s.climb then
+				local top = { pos = { x = s.pos.x, y = s.pos.y + s.size.y / 2, z = s.pos.z }, size = { x = s.size.x, y = 0, z = s.size.z } }
+				local best = math.huge
+				local how = "none"
+				for i, c in SpotLayout.climbs do
+					local ok = boxDistance(Climbs.landing(c), top) <= LAND
+					-- a rope must touch the spot to be climbed beside it
+					if c.kind == "rope" then
+						ok = ok and boxDistance(c, s) <= 1
+					end
+					local d = boxDistance(Climbs.landing(c), top)
+					if d < best then
+						best = d
+						how = "climb " .. i
+					end
+					if ok then
+						best = -1
+						break
+					end
+				end
+				T.truthy(best < 0, s.id .. " has no climb landing within " .. LAND .. " studs (nearest " .. how .. " at " .. best .. ")")
+			end
+		end
+	end)
+
+	test("climbs stay inside the rooms and block no spot, nest pad or spawn", function()
+		local blockers = {}
+		for _, s in spots do
+			table.insert(blockers, { name = s.id, box = s })
+		end
+		for _, n in SpotLayout.nests do
+			table.insert(blockers, { name = "nest pad " .. n.id, box = SpotLayout.nestPad(n) })
+			local sp = SpotLayout.spawnPoint(n)
+			table.insert(blockers, { name = "spawn " .. n.id, box = { pos = { x = sp.x, y = 3, z = sp.z }, size = { x = 4, y = 5, z = 4 } } })
+		end
+		for i, c in SpotLayout.climbs do
+			local inRoom = false
+			for _, room in SpotLayout.rooms do
+				local lo = { x = c.pos.x - c.size.x / 2, z = c.pos.z - c.size.z / 2 }
+				local hi = { x = c.pos.x + c.size.x / 2, z = c.pos.z + c.size.z / 2 }
+				-- walls are 2 studs thick, centred on the room boundary
+				if lo.x >= room.min.x + 1 and hi.x <= room.max.x - 1 and lo.z >= room.min.z + 1 and hi.z <= room.max.z - 1 then
+					inRoom = true
+				end
+			end
+			T.truthy(inRoom, "climb " .. i .. " pokes into a wall")
+			for _, part in Climbs.parts(c) do
+				for _, b in blockers do
+					T.truthy(not overlaps(part, b.box), "climb " .. i .. " overlaps " .. b.name)
+				end
+			end
+			for j, other in SpotLayout.climbs do
+				if j > i then
+					T.truthy(not overlaps(c, other), "climb " .. i .. " overlaps climb " .. j)
+				end
 			end
 		end
 	end)

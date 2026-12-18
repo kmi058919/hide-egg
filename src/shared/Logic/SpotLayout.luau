@@ -19,7 +19,8 @@ export type SpotDef = {
 
 export type NestDef = { id: number, pos: Vec3, facing: Vec3 }
 
-export type ClimbDef = { pos: Vec3, size: Vec3, kind: "steps" | "ramp" | "rope" }
+-- pos/size: the climb's bounding box. up: the direction steps and ramps rise towards (Climbs builds them).
+export type ClimbDef = { pos: Vec3, size: Vec3, kind: "steps" | "ramp" | "rope", up: ("+x" | "-x" | "+z" | "-z")? }
 
 local function v(x: number, y: number, z: number): Vec3
 	return { x = x, y = y, z = z }
@@ -123,16 +124,22 @@ function SpotLayout.spawnPoint(nest: NestDef): Vec3
 	return v(nest.pos.x + nest.facing.x * 10, 0, nest.pos.z + nest.facing.z * 10)
 end
 
+-- Every climb spot has one climb whose top lands at its top face (tests/layout.spec.luau):
+-- steps of <= 2-stud risers (book stairs), ramps of <= 40 deg (ruler ramps), ropes as TrussParts.
 SpotLayout.climbs = {
-	{ kind = "steps", pos = v(120, 8, 150), size = v(30, 16, 18) },
-	{ kind = "rope", pos = v(128, 24, 194), size = v(2, 48, 2) },
-	{ kind = "ramp", pos = v(22, 25, 128), size = v(12, 50, 30) },
-	{ kind = "rope", pos = v(32, 50, 194), size = v(2, 100, 2) },
-	{ kind = "steps", pos = v(225, 30, 125), size = v(20, 60, 24) },
-	{ kind = "ramp", pos = v(400, 20, 150), size = v(16, 40, 40) },
-	{ kind = "steps", pos = v(420, 11, 60), size = v(30, 22, 18) },
-	{ kind = "rope", pos = v(418, 25, 125), size = v(2, 50, 2) },
-	{ kind = "rope", pos = v(444, 31, 38), size = v(2, 62, 2) },
+	-- Living room
+	{ kind = "ramp", up = "+x", pos = v(75, 11, 165), size = v(30, 22, 14) }, -- liv_sofa_cushion
+	{ kind = "steps", up = "+z", pos = v(150, 10, 170), size = v(14, 20, 20) }, -- liv_sofa_gap
+	{ kind = "rope", pos = v(121, 25, 194), size = v(2, 50, 2) }, -- liv_window_plant
+	{ kind = "rope", pos = v(15, 28, 150), size = v(2, 56, 2) }, -- liv_book_gap
+	{ kind = "rope", pos = v(30, 51, 193), size = v(2, 102, 2) }, -- liv_curtain_rail
+	{ kind = "steps", up = "+z", pos = v(225, 31, 112), size = v(12, 62, 62) }, -- liv_shelf_top
+	-- Kids' room
+	{ kind = "ramp", up = "-x", pos = v(422, 11, 165), size = v(30, 22, 10) }, -- kid_terrarium
+	{ kind = "rope", pos = v(436, 23, 150), size = v(2, 46, 2) }, -- kid_loft_plant
+	{ kind = "rope", pos = v(418, 28, 125), size = v(2, 56, 2) }, -- kid_pencil_cup
+	{ kind = "steps", up = "-z", pos = v(420, 12.5, 58.5), size = v(16, 25, 25) }, -- kid_bed_pillow
+	{ kind = "rope", pos = v(444, 31, 38), size = v(2, 62, 2) }, -- kid_bed_canopy
 } :: { ClimbDef }
 
 return SpotLayout
