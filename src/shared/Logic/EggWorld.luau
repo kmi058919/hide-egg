@@ -170,7 +170,7 @@ function EggWorld.giveEgg(
 	if self.players[playerId] == nil then
 		return fail("unknown_player")
 	end
-	if #self:ownedEggs(playerId) >= self.deps.config.SLOTS then
+	if self:slotsUsed(playerId) >= self.deps.config.SLOTS then
 		return fail("slots_full")
 	end
 	self.counter += 1

@@ -94,8 +94,11 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 	test("plain egg in plain spot warms x1", function()
 		local world = setup()
 		world:addPlayer(1)
-		world:hide(1, "plain1") -- starter is fire, but plain spot: x1
-		local egg = world:ownedEggs(1)[1]
+		world:hide(1, "plain2") -- starter away
+		world:giveEgg(1, "plain", "shop", false)
+		local egg = world:carried(1)
+		T.eq(egg.element, "plain")
+		world:hide(1, "plain1")
 		world:tick(29)
 		T.eq(world:rankOf(egg), 1)
 		world:tick(1)
@@ -128,18 +131,24 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		T.eq(world:hide(1, "plain1").err, "not_carrying")
 	end)
 
-	test("owner search returns own egg first even with another egg present", function()
+	test("owner search returns own egg first even with another unprotected egg present", function()
 		local world = setup()
-		world:addPlayer(1)
+		-- p2's unprotected egg goes in first; rng (default 1) would pick it without own-first.
 		world:addPlayer(2)
+		world:hide(2, "plain2")
 		world:giveEgg(2, "plain", "shop", false)
-		world:hide(2, "plain1") -- p2 starter (protected)
+		local theirs = world:carried(2)
+		world:hide(2, "plain1")
+		world:addPlayer(1)
+		world:hide(1, "plain2")
+		world:giveEgg(1, "plain", "shop", false)
+		local own = world:carried(1)
 		world:hide(1, "plain1")
-		local own = world:ownedEggs(1)[1]
+		T.eq(#world.spotEggs["plain1"], 2)
 		local r = world:search(1, "plain1")
 		T.eq(r.events[1], { type = "EggRetrieved", playerId = 1, eggId = own.id })
 		T.eq(world:carried(1), own)
-		T.eq(own.spotId, nil)
+		T.eq(theirs.state, "hidden")
 		T.eq(#world.spotEggs["plain1"], 1)
 	end)
 
@@ -285,5 +294,31 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		world:search(2, "plain1")
 		T.eq(world:hide(2, "plain2").err, "not_own")
 		T.eq(world:fakeHide(2, "plain2").err, "not_own")
+	end)
+
+	test("giveEgg respects a carried non-own egg in the slot count", function()
+		local world = setup()
+		withHiddenPlain(world)
+		joinFree(world, 2)
+		world:giveEgg(2, "plain", "shop", false) -- owns 2
+		world:hide(2, "plain2") -- back free again
+		T.eq(world:search(2, "plain1").events[1].type, "EggFound")
+		T.eq(world:slotsUsed(2), 3)
+		T.eq(world:giveEgg(2, "plain", "shop", false).err, "slots_full")
+		T.eq(world:slotsUsed(2), 3)
+	end)
+
+	test("slots_full search does not record the search cooldown", function()
+		local world = setup()
+		withHiddenPlain(world)
+		joinFree(world, 2)
+		world:giveEgg(2, "plain", "shop", false)
+		world:hide(2, "plain2")
+		world:giveEgg(2, "plain", "shop", false)
+		world:hide(2, "plain2") -- owns 3, back free
+		T.eq(world:search(2, "plain1").err, "slots_full")
+		-- free a slot (stand-in for Task 5 nest/hatch), then search immediately
+		world:ownedEggs(2)[1].ownerId = nil
+		T.eq(world:search(2, "plain1").events[1].type, "EggFound")
 	end)
 end
