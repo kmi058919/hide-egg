@@ -1,0 +1,145 @@
+---
+base: lua51
+name: roblox
+lua_versions:
+  - luau
+globals:
+  game:
+    any: true
+  workspace:
+    any: true
+  script:
+    any: true
+  Instance:
+    any: true
+  Vector3:
+    any: true
+  Vector2:
+    any: true
+  CFrame:
+    any: true
+  Color3:
+    any: true
+  Enum:
+    any: true
+  task:
+    any: true
+  typeof:
+    any: true
+  Random:
+    any: true
+  tick:
+    any: true
+  UDim2:
+    any: true
+  UDim:
+    any: true
+  BrickColor:
+    any: true
+  NumberSequence:
+    any: true
+  ColorSequence:
+    any: true
+  TweenInfo:
+    any: true
+  RaycastParams:
+    any: true
+  OverlapParams:
+    any: true
+  Region3:
+    any: true
+  Ray:
+    any: true
+  Rect:
+    any: true
+  NumberRange:
+    any: true
+  NumberSequenceKeypoint:
+    any: true
+  ColorSequenceKeypoint:
+    any: true
+  PhysicalProperties:
+    any: true
+  Axes:
+    any: true
+  Faces:
+    any: true
+  Font:
+    any: true
+  DateTime:
+    any: true
+  time:
+    any: true
+  wait:
+    any: true
+  delay:
+    any: true
+  spawn:
+    any: true
+  warn:
+    any: true
+  shared:
+    any: true
+  plugin:
+    any: true
+  settings:
+    any: true
+  UserSettings:
+    any: true
+  version:
+    any: true
+  elapsedTime:
+    any: true
+  math.clamp:
+    args:
+      - type: number
+      - type: number
+      - type: number
+  math.sign:
+    args:
+      - type: number
+  table.find:
+    args:
+      - type: table
+      - type: any
+      - required: false
+        type: number
+  table.clear:
+    args:
+      - type: table
+  table.clone:
+    args:
+      - type: table
+  table.create:
+    args:
+      - type: number
+      - required: false
+        type: any
+  table.freeze:
+    args:
+      - type: table
+  table.isfrozen:
+    args:
+      - type: table
+  table.move:
+    args:
+      - type: table
+      - type: number
+      - type: number
+      - type: number
+      - required: false
+        type: table
+  table.unpack:
+    args:
+      - type: table
+      - required: false
+        type: number
+      - required: false
+        type: number
+  string.split:
+    args:
+      - type: string
+      - required: false
+        type: string
+  os.clock:
+    args: []

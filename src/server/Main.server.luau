@@ -1,0 +1,1 @@
+print("[HideAnEgg] server up")
