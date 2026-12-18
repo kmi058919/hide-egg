@@ -18,8 +18,8 @@ local Interact = {}
 
 local theWorld = nil
 local theMap = nil
--- holdBegan[player][prompt] = os.clock() when the hold started
-local holdBegan = {}
+-- holds[player][prompt] = { began = clock, ended = clock? }
+local holds = {}
 
 local ACTIONS = { Search = "search", Hide = "hide", Fake = "fakeHide" }
 local PROMPT_ACTION = { Search = "search", Hide = "hide", Fake = "fake" }
@@ -95,16 +95,21 @@ function Interact.refreshAll()
 end
 
 function Interact.forget(player: Player)
-	holdBegan[player] = nil
+	holds[player] = nil
 end
 
 local function onTriggered(prompt: ProximityPrompt, player: Player)
-	local began = holdBegan[player] and holdBegan[player][prompt]
-	if holdBegan[player] then
-		holdBegan[player][prompt] = nil
+	local rec = holds[player] and holds[player][prompt]
+	if holds[player] then
+		holds[player][prompt] = nil
 	end
 	local userId = player.UserId
-	if began == nil or not Rules.holdValid(began, os.clock(), prompt.HoldDuration, Config.HOLD_TOLERANCE) then
+	if rec == nil then
+		Interact.apply({ ok = false, err = "hold_too_short", events = {} }, userId)
+		return
+	end
+	local endAt = Rules.holdEnd(rec.began, rec.ended, os.clock())
+	if not Rules.holdValid(rec.began, endAt, prompt.HoldDuration, Config.HOLD_TOLERANCE) then
 		Interact.apply({ ok = false, err = "hold_too_short", events = {} }, userId)
 		return
 	end
@@ -125,12 +130,13 @@ end
 
 local function hookPrompt(prompt: ProximityPrompt)
 	prompt.PromptButtonHoldBegan:Connect(function(player)
-		holdBegan[player] = holdBegan[player] or {}
-		holdBegan[player][prompt] = os.clock()
+		holds[player] = holds[player] or {}
+		holds[player][prompt] = { began = os.clock(), ended = nil }
 	end)
 	prompt.PromptButtonHoldEnded:Connect(function(player)
-		if holdBegan[player] then
-			holdBegan[player][prompt] = nil
+		local rec = holds[player] and holds[player][prompt]
+		if rec ~= nil then
+			rec.ended = os.clock()
 		end
 	end)
 	prompt.Triggered:Connect(function(player)

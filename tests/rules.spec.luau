@@ -77,6 +77,13 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		T.eq(Rules.holdValid(5, 4, 0, 0.25), false)
 	end)
 
+	test("holdEnd", function()
+		T.eq(Rules.holdEnd(1, nil, 5), 5)
+		T.eq(Rules.holdEnd(1, 1.2, 5), 1.2)
+		T.eq(Rules.holdEnd(1, 0.5, 5), 5)
+		T.eq(Rules.holdValid(1, Rules.holdEnd(1, 1.2, 5), 2, 0.25), false)
+	end)
+
 	test("thresholds selection", function()
 		T.eq(Rules.thresholds(Config, true), Config.THRESHOLDS_TEST)
 		T.eq(Rules.thresholds(Config, false), Config.THRESHOLDS_LAUNCH)

@@ -46,6 +46,14 @@ function Rules.holdValid(beganAt: number, endedAt: number, required: number, tol
 	return endedAt >= beganAt and (endedAt - beganAt) >= required - tolerance
 end
 
+-- Trigger-end time for a hold: the recorded release if it is not before the start, else now.
+function Rules.holdEnd(beganAt: number, endedAt: number?, now: number): number
+	if endedAt ~= nil and endedAt >= beganAt then
+		return endedAt
+	end
+	return now
+end
+
 function Rules.thresholds(
 	config: { TEST_MODE: boolean, THRESHOLDS_TEST: { number }, THRESHOLDS_LAUNCH: { number } },
 	isStudio: boolean
