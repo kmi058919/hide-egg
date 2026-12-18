@@ -461,6 +461,17 @@ function EggWorld.dash(self: World, playerId: number): Result
 	return ok({ { type = "Dashed", playerId = playerId } })
 end
 
+-- The one drop body shared by a dash hit and a carrier's death: the egg lies at pos, the carrier
+-- may not pick it up for DROP.dropperLock, and tick returns it to its owner after DROP.timeout.
+local function dropEgg(egg: Egg, carrierId: number, pos: Vec3?, now: number): Event
+	egg.state = "dropped"
+	egg.carrierId = nil
+	egg.droppedAt = now
+	egg.droppedBy = carrierId
+	egg.dropPos = pos
+	return { type = "EggDropped", eggId = egg.id, droppedBy = carrierId, pos = pos }
+end
+
 function EggWorld.dashHit(self: World, dasherId: number, targetId: number, pos: Vec3?): Result
 	local dasher = self.players[dasherId]
 	if dasher == nil or self.players[targetId] == nil then
@@ -481,12 +492,20 @@ function EggWorld.dashHit(self: World, dasherId: number, targetId: number, pos: 
 	if target.immuneUntil ~= nil and now < target.immuneUntil then
 		return fail("immune")
 	end
-	egg.state = "dropped"
-	egg.carrierId = nil
-	egg.droppedAt = now
-	egg.droppedBy = targetId
-	egg.dropPos = pos
-	return ok({ { type = "EggDropped", eggId = egg.id, droppedBy = targetId, pos = pos } })
+	return ok({ dropEgg(egg, targetId, pos, now) })
+end
+
+-- The carrier died or lost their character: a non-own egg falls where they were (no immunity check).
+-- An own egg never drops; it stays on the back for the next character.
+function EggWorld.dropCarried(self: World, playerId: number, pos: Vec3?): Result
+	if self.players[playerId] == nil then
+		return fail("unknown_player")
+	end
+	local egg = self:carried(playerId)
+	if egg == nil or egg.ownerId == playerId then
+		return ok()
+	end
+	return ok({ dropEgg(egg, playerId, pos, self.deps.clock()) })
 end
 
 function EggWorld.pickUp(self: World, playerId: number, eggId: string): Result

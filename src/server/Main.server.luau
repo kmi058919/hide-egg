@@ -83,17 +83,40 @@ for id, part in map.nestParts do
 	end)
 end
 
+-- A carrier who dies (or loses the character any other way) drops a non-own egg where they were,
+-- so a reset never teleports a stolen egg home. Own eggs stay on the back (EggWorld.dropCarried).
+local function dropCarriedFrom(player: Player, character: Model)
+	if world.players[player.UserId] == nil then
+		return -- already left: removePlayer handled the carried egg
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local pos = root and { x = root.Position.X, y = root.Position.Y, z = root.Position.Z }
+	-- No actor: a death is not an error to show. A missing root means no drop part; tick still returns the egg.
+	Interact.apply(world:dropCarried(player.UserId, pos))
+end
+
+local function onCharacter(player: Player, character: Model)
+	local humanoid = character:WaitForChild("Humanoid")
+	humanoid.Died:Connect(function()
+		dropCarriedFrom(player, character)
+	end)
+	spawnAtNest(player, character)
+	-- A respawn builds a new character: put the egg, glow and speed back on it.
+	character:WaitForChild("HumanoidRootPart")
+	CarryView.refresh(player, world)
+end
+
 local function onPlayerAdded(player: Player)
+	-- Fallback for a character removed without dying; a second call after Died finds nothing to drop.
+	player.CharacterRemoving:Connect(function(character)
+		dropCarriedFrom(player, character)
+	end)
 	player.CharacterAdded:Connect(function(character)
-		spawnAtNest(player, character)
-		-- A respawn builds a new character: put the egg, glow and speed back on it.
-		character:WaitForChild("Humanoid")
-		character:WaitForChild("HumanoidRootPart")
-		CarryView.refresh(player, world)
+		onCharacter(player, character)
 	end)
 	Interact.apply(world:addPlayer(player.UserId), player.UserId)
 	if player.Character ~= nil then
-		spawnAtNest(player, player.Character)
+		onCharacter(player, player.Character)
 	end
 end
 
