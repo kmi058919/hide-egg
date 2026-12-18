@@ -2,6 +2,8 @@
 -- Server-only authority for all eggs. Pure logic: no Roblox APIs, no requires; everything is passed in via deps.
 -- Hidden eggs exist only here (never as instances).
 
+export type Vec3 = { x: number, y: number, z: number }
+
 export type Egg = {
 	id: string,
 	ownerId: number?,
@@ -18,6 +20,7 @@ export type Egg = {
 	droppedAt: number?,
 	droppedBy: number?,
 	fakeUntil: number?,
+	dropPos: Vec3?,
 }
 
 export type Event = { [string]: any }
@@ -38,6 +41,9 @@ type PlayerRec = {
 	nestId: number?,
 	lastSearch: { [string]: number },
 	lastFake: number?,
+	lastPing: number?,
+	lastDash: number?,
+	immuneUntil: number?,
 }
 
 local EggWorld = {}
@@ -134,7 +140,7 @@ function EggWorld.addPlayer(self: World, playerId: number): Result
 	if self.players[playerId] ~= nil then
 		return ok()
 	end
-	local rec: PlayerRec = { id = playerId, nestId = nil, lastSearch = {}, lastFake = nil }
+	local rec: PlayerRec = { id = playerId, nestId = nil, lastSearch = {}, lastFake = nil, lastPing = nil, lastDash = nil, immuneUntil = nil }
 	self.players[playerId] = rec
 	local events: { Event } = {}
 
@@ -191,6 +197,7 @@ function EggWorld.giveEgg(
 		droppedAt = nil,
 		droppedBy = nil,
 		fakeUntil = nil,
+		dropPos = nil,
 	}
 	self.eggs[egg.id] = egg
 	table.insert(self.eggOrder, egg)
@@ -209,6 +216,34 @@ local function removeFromSpot(self: World, egg: Egg)
 	end
 	egg.spotId = nil
 	egg.hiddenAt = nil
+end
+
+-- The only way an egg leaves the world: keeps eggs, eggOrder and spotEggs consistent.
+-- Carrier/owner references live on the egg itself, so they vanish with it.
+local function removeEgg(self: World, egg: Egg)
+	removeFromSpot(self, egg)
+	self.eggs[egg.id] = nil
+	local i = table.find(self.eggOrder, egg)
+	if i then
+		table.remove(self.eggOrder, i)
+	end
+end
+
+-- Send an unowned (found/dropped) egg back to its original owner's nest, or remove it.
+-- The owner must be present and have a free slot.
+local function returnOrRemove(self: World, egg: Egg): Event
+	local ownerId = egg.originalOwnerId
+	if ownerId ~= nil and self.players[ownerId] ~= nil and self:slotsUsed(ownerId) < self.deps.config.SLOTS then
+		egg.ownerId = ownerId
+		egg.state = "nest"
+		egg.carrierId = nil
+		egg.droppedAt = nil
+		egg.droppedBy = nil
+		egg.dropPos = nil
+		return { type = "EggReturned", eggId = egg.id, ownerId = ownerId }
+	end
+	removeEgg(self, egg)
+	return { type = "EggRemoved", eggId = egg.id }
 end
 
 -- Common checks for hide/fake: returns the own back egg or an error result.
@@ -353,7 +388,228 @@ function EggWorld.tick(self: World, dt: number): { Event }
 			end
 		end
 	end
+	local now = self.deps.clock()
+	local timeout = self.deps.config.DROP.timeout
+	local expired: { Egg } = {}
+	for _, egg in self.eggOrder do
+		if egg.state == "dropped" and egg.droppedAt ~= nil and now - egg.droppedAt >= timeout then
+			table.insert(expired, egg)
+		end
+	end
+	for _, egg in expired do
+		table.insert(events, returnOrRemove(self, egg))
+	end
 	return events
+end
+
+function EggWorld.ping(self: World, playerId: number, pos: Vec3): Result
+	local rec = self.players[playerId]
+	if rec == nil then
+		return fail("unknown_player")
+	end
+	local now = self.deps.clock()
+	local cfg = self.deps.config
+	if rec.lastPing ~= nil and now - rec.lastPing < cfg.PING.cooldown then
+		return fail("cooldown")
+	end
+	rec.lastPing = now
+	local best: number? = nil
+	for _, egg in self.eggOrder do
+		if
+			egg.state == "hidden"
+			and egg.spotId ~= nil
+			and egg.ownerId ~= playerId
+			and not egg.protected
+			and egg.hiddenAt ~= nil
+			and egg.hiddenAt <= now - cfg.HIDE_PING_GRACE
+		then
+			local sp = self.spotsById[egg.spotId].pos
+			local dx, dy, dz = sp.x - pos.x, sp.y - pos.y, sp.z - pos.z
+			local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+			if best == nil or d < best then
+				best = d
+			end
+		end
+	end
+	local band = self.deps.rules.pingBand(best, cfg.PING.bands)
+	return ok({ { type = "Ping", playerId = playerId, band = band } })
+end
+
+function EggWorld.carrySpeedFactor(self: World, playerId: number): number
+	local egg = self:carried(playerId)
+	if egg == nil then
+		return 1
+	end
+	return 1 - self.deps.rules.carrySlow(self:rankOf(egg), self.deps.config)
+end
+
+function EggWorld.isGlowing(self: World, playerId: number): boolean
+	local egg = self:carried(playerId)
+	return egg ~= nil and self:rankOf(egg) >= 4
+end
+
+function EggWorld.dash(self: World, playerId: number): Result
+	local rec = self.players[playerId]
+	if rec == nil then
+		return fail("unknown_player")
+	end
+	local now = self.deps.clock()
+	if rec.lastDash ~= nil and now - rec.lastDash < self.deps.config.DASH.cooldown then
+		return fail("cooldown")
+	end
+	rec.lastDash = now
+	return ok({ { type = "Dashed", playerId = playerId } })
+end
+
+function EggWorld.dashHit(self: World, dasherId: number, targetId: number, pos: Vec3?): Result
+	local dasher = self.players[dasherId]
+	if dasher == nil or self.players[targetId] == nil then
+		return fail("unknown_player")
+	end
+	local now = self.deps.clock()
+	if dasher.lastDash == nil or now - dasher.lastDash > self.deps.config.DASH.duration then
+		return fail("not_dashing")
+	end
+	local egg = self:carried(targetId)
+	if egg == nil or egg.ownerId == targetId then
+		return ok()
+	end
+	local target = self.players[targetId]
+	if target.immuneUntil ~= nil and now < target.immuneUntil then
+		return fail("immune")
+	end
+	egg.state = "dropped"
+	egg.carrierId = nil
+	egg.droppedAt = now
+	egg.droppedBy = targetId
+	egg.dropPos = pos
+	return ok({ { type = "EggDropped", eggId = egg.id, droppedBy = targetId, pos = pos } })
+end
+
+function EggWorld.pickUp(self: World, playerId: number, eggId: string): Result
+	local rec = self.players[playerId]
+	if rec == nil then
+		return fail("unknown_player")
+	end
+	local egg = self.eggs[eggId]
+	if egg == nil or egg.state ~= "dropped" then
+		return fail("not_found")
+	end
+	local now = self.deps.clock()
+	local drop = self.deps.config.DROP
+	if egg.droppedBy == playerId and egg.droppedAt ~= nil and now - egg.droppedAt < drop.dropperLock then
+		return fail("locked")
+	end
+	if self:carried(playerId) ~= nil then
+		return fail("carrying")
+	end
+	if self:slotsUsed(playerId) >= self.deps.config.SLOTS then
+		return fail("slots_full")
+	end
+	local recovered = egg.originalOwnerId == playerId
+	egg.state = "back"
+	egg.carrierId = playerId
+	egg.droppedAt = nil
+	egg.droppedBy = nil
+	egg.dropPos = nil
+	if recovered then
+		egg.ownerId = playerId
+		return ok({ { type = "EggRecovered", playerId = playerId, eggId = egg.id } })
+	end
+	rec.immuneUntil = now + drop.pickerImmune
+	return ok({ { type = "EggPicked", playerId = playerId, eggId = egg.id } })
+end
+
+function EggWorld.enterNest(self: World, playerId: number): Result
+	if self.players[playerId] == nil then
+		return fail("unknown_player")
+	end
+	local egg = self:carried(playerId)
+	if egg == nil then
+		return ok()
+	end
+	egg.state = "nest"
+	egg.carrierId = nil
+	if egg.ownerId == playerId then
+		return ok({ { type = "EggStored", playerId = playerId, eggId = egg.id } })
+	end
+	egg.ownerId = playerId
+	egg.originalOwnerId = playerId
+	return ok({ { type = "EggClaimed", playerId = playerId, eggId = egg.id, rankIndex = self:rankOf(egg) } })
+end
+
+function EggWorld.takeFromNest(self: World, playerId: number, eggId: string): Result
+	if self.players[playerId] == nil then
+		return fail("unknown_player")
+	end
+	local egg = self.eggs[eggId]
+	if egg == nil or egg.ownerId ~= playerId or egg.state ~= "nest" then
+		return fail("not_in_nest")
+	end
+	if self:carried(playerId) ~= nil then
+		return fail("carrying")
+	end
+	egg.state = "back"
+	egg.carrierId = playerId
+	return ok({ { type = "EggTaken", playerId = playerId, eggId = egg.id } })
+end
+
+function EggWorld.hatch(self: World, playerId: number, eggId: string): Result
+	if self.players[playerId] == nil then
+		return fail("unknown_player")
+	end
+	local egg = self.eggs[eggId]
+	if egg == nil then
+		return fail("not_found")
+	end
+	if egg.ownerId ~= playerId then
+		return fail("not_own")
+	end
+	if egg.state ~= "nest" and egg.state ~= "back" then
+		return fail("not_in_nest")
+	end
+	local rank = self:rankOf(egg)
+	removeEgg(self, egg)
+	return ok({ { type = "Hatched", playerId = playerId, eggId = eggId, element = egg.element, rankIndex = rank } })
+end
+
+function EggWorld.removePlayer(self: World, playerId: number): Result
+	local rec = self.players[playerId]
+	if rec == nil then
+		return fail("unknown_player")
+	end
+	local events: { Event } = {}
+
+	local own: { Egg } = {}
+	for _, egg in self.eggOrder do
+		if egg.ownerId == playerId then
+			table.insert(own, egg)
+		end
+	end
+	local summary = {}
+	for _, egg in own do
+		table.insert(summary, {
+			eggId = egg.id,
+			element = egg.element,
+			warmth = egg.warmth,
+			rankIndex = self:rankOf(egg),
+			origin = egg.origin,
+		})
+		removeEgg(self, egg)
+	end
+	table.insert(events, { type = "PlayerEggsReturned", playerId = playerId, eggs = summary })
+
+	-- A carried non-own egg goes home (or is removed). Dropped eggs expire in tick.
+	local c = self:carried(playerId)
+	-- Release the player first so the leaver is no longer a valid return target.
+	self.players[playerId] = nil
+	if rec.nestId ~= nil then
+		self.nestOwner[rec.nestId] = nil
+	end
+	if c ~= nil then
+		table.insert(events, returnOrRemove(self, c))
+	end
+	return ok(events)
 end
 
 return EggWorld
