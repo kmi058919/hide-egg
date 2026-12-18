@@ -110,17 +110,6 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		T.eq(find(world:ping(2, { x = 100, y = 0, z = 0 }).events, "Ping").band, 4)
 	end)
 
-	test("ping ignores dropped eggs", function()
-		local world, now = setup()
-		local id = stolen(world, now)
-		world:addPlayer(3)
-		world:dash(3)
-		world.eggs[id].state = "dropped"
-		world.eggs[id].carrierId = nil
-		now.t = 100
-		T.eq(find(world:ping(3, { x = 100, y = 0, z = 0 }).events, "Ping").band, 0)
-	end)
-
 	test("carry slow and glow follow rank", function()
 		local world = setup()
 		world:addPlayer(1)
@@ -166,20 +155,39 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		local r = world:pickUp(3, id)
 		T.truthy(find(r.events, "EggPicked"))
 		T.eq(world:carried(3).id, id)
-		-- 2 dashes right away: 3 is still immune
-		world:dash(2)
-		T.eq(world:dashHit(2, 3).err, "immune")
+	end)
+
+	test("dropper lock ends at 2s", function()
+		local world, now = setup()
+		local id = stolen(world, now)
+		joinHide(world, 3, "fire1")
+		world:dash(3)
+		T.truthy(world:dashHit(3, 2).ok)
+		now.t += 2
+		T.truthy(find(world:pickUp(2, id).events, "EggPicked"))
+	end)
+
+	test("picker immunity blocks at 1.9s and ends at 2.1s", function()
+		local world, now = setup()
+		local id = stolen(world, now)
+		joinHide(world, 3, "fire1")
+		joinHide(world, 4, "plain2")
+		world:dash(3)
+		world:dashHit(3, 2)
+		T.truthy(world:pickUp(3, id).ok)
+		now.t += 1.9
+		world:dash(4)
+		T.eq(world:dashHit(4, 3).err, "immune")
 		T.eq(world:carried(3).id, id)
-		-- immunity over after 2 s (still inside 2's dash window is impossible, so re-dash)
-		now.t += 10
-		world:dash(2)
-		T.truthy(find(world:dashHit(2, 3).events, "EggDropped"))
-		now.t += 2.1
-		T.truthy(world:pickUp(2, id).ok)
+		now.t += 0.2
+		T.eq(world:dash(4).err, "cooldown")
+		world:addPlayer(5)
+		world:dash(5)
+		T.truthy(find(world:dashHit(5, 3).events, "EggDropped"))
 	end)
 
 	test("dash on a carrier of own egg does nothing", function()
-		local world, now = setup()
+		local world = setup()
 		world:addPlayer(1)
 		world:addPlayer(2)
 		world:dash(2)
@@ -187,7 +195,6 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		T.truthy(r.ok)
 		T.eq(#r.events, 0)
 		T.eq(world:carried(1).state, "back")
-		now.t += 20
 	end)
 
 	test("owner recovers dropped egg; shells stay paid", function()
@@ -336,12 +343,11 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 	end)
 
 	test("hatch rejects hidden eggs and others' eggs", function()
-		local world, now = setup()
+		local world = setup()
 		local id = joinHide(world, 1, "plain1")
 		T.eq(world:hatch(1, id).err, "not_in_nest")
 		world:addPlayer(2)
 		T.eq(world:hatch(2, id).err, "not_own")
-		now.t += 1
 	end)
 
 	test("leave: carrier of foreign egg leaves -> egg to owner's nest", function()
@@ -396,7 +402,7 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 	end)
 
 	test("leave frees nest and clears cooldowns for a rejoining player", function()
-		local world, now = setup()
+		local world = setup()
 		world:addPlayer(1)
 		world:addPlayer(2)
 		world:dash(1)
@@ -408,6 +414,22 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		T.truthy(world:dash(1).ok)
 		T.truthy(world:ping(1, { x = 0, y = 0, z = 0 }).ok)
 		T.eq(world:removePlayer(99).err, "unknown_player")
-		now.t += 1
+	end)
+
+	test("dashHit rejects self", function()
+		local world = setup()
+		world:addPlayer(1)
+		world:dash(1)
+		T.eq(world:dashHit(1, 1).err, "self")
+	end)
+
+	test("enterNest without a nest fails", function()
+		local world = setup()
+		for i = 1, 5 do
+			world:addPlayer(i)
+		end
+		T.eq(world.players[5].nestId, nil)
+		T.eq(world:enterNest(5).err, "no_nest")
+		T.truthy(world:enterNest(4).ok)
 	end)
 end

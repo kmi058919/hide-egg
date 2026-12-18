@@ -466,6 +466,9 @@ function EggWorld.dashHit(self: World, dasherId: number, targetId: number, pos: 
 	if dasher == nil or self.players[targetId] == nil then
 		return fail("unknown_player")
 	end
+	if dasherId == targetId then
+		return fail("self")
+	end
 	local now = self.deps.clock()
 	if dasher.lastDash == nil or now - dasher.lastDash > self.deps.config.DASH.duration then
 		return fail("not_dashing")
@@ -521,8 +524,12 @@ function EggWorld.pickUp(self: World, playerId: number, eggId: string): Result
 end
 
 function EggWorld.enterNest(self: World, playerId: number): Result
-	if self.players[playerId] == nil then
+	local rec = self.players[playerId]
+	if rec == nil then
 		return fail("unknown_player")
+	end
+	if rec.nestId == nil then
+		return fail("no_nest")
 	end
 	local egg = self:carried(playerId)
 	if egg == nil then
