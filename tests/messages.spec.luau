@@ -23,7 +23,7 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 	end)
 
 	test("finder and original owner get banners", function()
-		local e = { type = "EggFound", finderId = ME, originalOwnerId = OTHER, rankIndex = 2, shells = 2 }
+		local e = { type = "EggFound", finderId = ME, originalOwnerId = OTHER, rankIndex = 3, shells = 2 }
 		T.eq(Messages.forEvent(e, ME), { kind = "banner", text = "You found an egg! Epic" })
 		T.eq(Messages.forEvent(e, OTHER), { kind = "banner", text = "Your egg was found! +2 shells" })
 		T.eq(Messages.forEvent(e, 3), nil)
@@ -32,14 +32,14 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 	test("drop, claim and hatch banners are for the actor only", function()
 		T.eq(Messages.forEvent({ type = "EggDropped", droppedBy = ME }, ME).kind, "banner")
 		T.eq(Messages.forEvent({ type = "EggDropped", droppedBy = ME }, OTHER), nil)
-		T.eq(Messages.forEvent({ type = "EggClaimed", playerId = ME, rankIndex = 4 }, ME).text, "Egg claimed! Mythic")
-		T.eq(Messages.forEvent({ type = "EggClaimed", playerId = ME, rankIndex = 4 }, OTHER), nil)
-		T.eq(Messages.forEvent({ type = "Hatched", playerId = ME, rankIndex = 0 }, ME).text, "Hatched! Normal")
+		T.eq(Messages.forEvent({ type = "EggClaimed", playerId = ME, rankIndex = 5 }, ME).text, "Egg claimed! Mythic")
+		T.eq(Messages.forEvent({ type = "EggClaimed", playerId = ME, rankIndex = 5 }, OTHER), nil)
+		T.eq(Messages.forEvent({ type = "Hatched", playerId = ME, rankIndex = 1 }, ME).text, "Hatched! Normal")
 	end)
 
 	test("hidden-egg events speak to their owner only", function()
-		T.eq(Messages.forEvent({ type = "RankUp", ownerId = ME, rankIndex = 1 }, ME), { kind = "toast", text = "Your egg is now Rare" })
-		T.eq(Messages.forEvent({ type = "RankUp", ownerId = ME, rankIndex = 1 }, OTHER), nil)
+		T.eq(Messages.forEvent({ type = "RankUp", ownerId = ME, rankIndex = 2 }, ME), { kind = "toast", text = "Your egg is now Rare" })
+		T.eq(Messages.forEvent({ type = "RankUp", ownerId = ME, rankIndex = 2 }, OTHER), nil)
 		T.eq(Messages.forEvent({ type = "EggHidden", playerId = ME }, OTHER), nil)
 		T.eq(Messages.forEvent({ type = "FakeHide", playerId = ME }, OTHER), nil)
 		T.eq(Messages.forEvent({ type = "EggHidden", playerId = ME }, ME).kind, "toast")
@@ -60,7 +60,7 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 	end)
 
 	test("no shell suffix when nothing was paid", function()
-		local e = { type = "EggFound", finderId = ME, originalOwnerId = OTHER, rankIndex = 0, shells = 0 }
+		local e = { type = "EggFound", finderId = ME, originalOwnerId = OTHER, rankIndex = 1, shells = 0 }
 		T.eq(Messages.forEvent(e, OTHER), { kind = "banner", text = "Your egg was found!" })
 	end)
 
@@ -83,9 +83,15 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		end
 	end)
 
-	test("rank names", function()
+	test("rank names use the 1-based rank index (1 = Normal .. 5 = Mythic)", function()
+		T.eq(Messages.rankName(1), "Normal")
+		T.eq(Messages.rankName(2), "Rare")
+		T.eq(Messages.rankName(3), "Epic")
+		T.eq(Messages.rankName(4), "Legend")
+		T.eq(Messages.rankName(5), "Mythic")
+		-- out of range or missing falls back to the first rank
 		T.eq(Messages.rankName(0), "Normal")
-		T.eq(Messages.rankName(3), "Legend")
 		T.eq(Messages.rankName(9), "Normal")
+		T.eq(Messages.rankName(nil), "Normal")
 	end)
 end

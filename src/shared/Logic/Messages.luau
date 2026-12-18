@@ -31,8 +31,9 @@ local ERRORS: { [string]: string } = {
 
 local PING = { "Nothing nearby", "Far away", "Getting closer", "Close!", "Very close!" }
 
+-- rankIndex is 1-based, as Rules.rankIndex returns it (1 = Normal .. 5 = Mythic).
 function Messages.rankName(rankIndex: number?): string
-	return RANKS[(rankIndex or 0) + 1] or RANKS[1]
+	return RANKS[rankIndex or 1] or RANKS[1]
 end
 
 local function toast(text: string): Message
