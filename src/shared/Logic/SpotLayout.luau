@@ -1,5 +1,6 @@
 --!strict
--- Grey-box layout as pure data. Units are studs, Y is up, floor at y = 0.
+-- Grey-box layout as pure data. Units are studs, Y up, floor at y = 0.
+-- pos is the centre of the box (spots, door, climbs); nests have no box, pos is the floor point.
 -- Living room: x 0..260, z 0..200. Kids' room: x 260..460, z 0..180 (side by side on X).
 -- They share the wall at x = 260, joined by one door.
 
@@ -109,15 +110,15 @@ SpotLayout.nests = {
 } :: { NestDef }
 
 SpotLayout.climbs = {
-	{ kind = "steps", pos = v(120, 0, 150), size = v(30, 16, 18) },
-	{ kind = "rope", pos = v(128, 0, 194), size = v(2, 48, 2) },
-	{ kind = "ramp", pos = v(22, 0, 128), size = v(12, 50, 30) },
-	{ kind = "rope", pos = v(32, 0, 194), size = v(2, 100, 2) },
-	{ kind = "steps", pos = v(225, 0, 125), size = v(20, 60, 24) },
-	{ kind = "ramp", pos = v(400, 0, 150), size = v(16, 40, 40) },
-	{ kind = "steps", pos = v(420, 0, 60), size = v(30, 22, 18) },
-	{ kind = "rope", pos = v(418, 0, 125), size = v(2, 50, 2) },
-	{ kind = "rope", pos = v(444, 0, 38), size = v(2, 62, 2) },
+	{ kind = "steps", pos = v(120, 8, 150), size = v(30, 16, 18) },
+	{ kind = "rope", pos = v(128, 24, 194), size = v(2, 48, 2) },
+	{ kind = "ramp", pos = v(22, 25, 128), size = v(12, 50, 30) },
+	{ kind = "rope", pos = v(32, 50, 194), size = v(2, 100, 2) },
+	{ kind = "steps", pos = v(225, 30, 125), size = v(20, 60, 24) },
+	{ kind = "ramp", pos = v(400, 20, 150), size = v(16, 40, 40) },
+	{ kind = "steps", pos = v(420, 11, 60), size = v(30, 22, 18) },
+	{ kind = "rope", pos = v(418, 25, 125), size = v(2, 50, 2) },
+	{ kind = "rope", pos = v(444, 31, 38), size = v(2, 62, 2) },
 } :: { ClimbDef }
 
 return SpotLayout

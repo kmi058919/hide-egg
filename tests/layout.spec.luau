@@ -54,7 +54,7 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 				T.truthy(s.pos.y >= 15, s.id .. " should be raised")
 				local reachable = false
 				for _, c in SpotLayout.climbs do
-					if dist2d(c.pos, s.pos) <= 50 and c.size.y >= s.pos.y - 5 then
+					if dist2d(c.pos, s.pos) <= 50 and c.pos.y + c.size.y / 2 >= s.pos.y - 5 then
 						reachable = true
 					end
 				end
@@ -129,6 +129,17 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 			T.truthy(inside(ahead, SpotLayout.rooms[room]), "nest " .. n.id .. " faces a wall")
 		end
 		T.truthy(perRoom.living >= 4 and perRoom.kids >= 4, "nests spread over both rooms")
+	end)
+
+	test("every box rests on or above the floor", function()
+		for _, s in spots do
+			T.truthy(s.pos.y - s.size.y / 2 >= 0, s.id .. " dips below the floor")
+		end
+		for i, c in SpotLayout.climbs do
+			T.truthy(c.pos.y - c.size.y / 2 >= 0, "climb " .. i .. " dips below the floor")
+		end
+		local d = SpotLayout.door
+		T.truthy(d.pos.y - d.size.y / 2 >= 0, "door dips below the floor")
 	end)
 
 	test("a fire spot is within 30 studs of nest 1", function()
