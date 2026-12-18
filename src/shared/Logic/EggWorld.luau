@@ -435,9 +435,10 @@ function EggWorld.ping(self: World, playerId: number, pos: Vec3): Result
 	return ok({ { type = "Ping", playerId = playerId, band = band } })
 end
 
+-- Only someone else's (or an unowned) egg slows the carrier (spec 5.7); an own egg never does.
 function EggWorld.carrySpeedFactor(self: World, playerId: number): number
 	local egg = self:carried(playerId)
-	if egg == nil then
+	if egg == nil or egg.ownerId == playerId then
 		return 1
 	end
 	return 1 - self.deps.rules.carrySlow(self:rankOf(egg), self.deps.config)

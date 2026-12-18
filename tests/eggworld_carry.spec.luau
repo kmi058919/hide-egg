@@ -110,18 +110,36 @@ return function(test: (name: string, fn: () -> ()) -> (), T: typeof(TestKit))
 		T.eq(find(world:ping(2, { x = 100, y = 0, z = 0 }).events, "Ping").band, 4)
 	end)
 
-	test("carry slow and glow follow rank", function()
+	test("own egg carries no slowdown at any rank; glow follows rank", function()
 		local world = setup()
 		world:addPlayer(1)
 		T.eq(world:carrySpeedFactor(2), 1)
 		local egg = world:carried(1)
-		T.near(world:carrySpeedFactor(1), 1, 1e-9)
-		egg.warmth = 360 -- test thresholds: rank 4
-		T.near(world:carrySpeedFactor(1), 0.70, 1e-9)
+		T.eq(world:carrySpeedFactor(1), 1)
+		egg.warmth = 1080 -- test thresholds: Mythic
+		T.eq(world:carrySpeedFactor(1), 1, "own Mythic egg")
+		egg.warmth = 360 -- Legend
 		T.eq(world:isGlowing(1), true)
 		egg.warmth = 359
 		T.eq(world:isGlowing(1), false)
-		T.near(world:carrySpeedFactor(1), 0.80, 1e-9)
+	end)
+
+	test("carrying someone else's egg slows by its rank", function()
+		local world, now = setup()
+		local id = stolen(world, now)
+		local egg = world.eggs[id]
+		T.near(world:carrySpeedFactor(2), 1, 1e-9, "Normal")
+		egg.warmth = 30 -- Rare
+		T.near(world:carrySpeedFactor(2), 0.90, 1e-9)
+		egg.warmth = 360 -- Legend
+		T.near(world:carrySpeedFactor(2), 0.70, 1e-9)
+		T.eq(world:isGlowing(2), true)
+		egg.warmth = 1080 -- Mythic
+		T.near(world:carrySpeedFactor(2), 0.65, 1e-9)
+		-- once claimed it is the carrier's own egg: no slowdown after a Take
+		world:claimCarried(2)
+		T.truthy(world:takeFromNest(2, id).ok)
+		T.eq(world:carrySpeedFactor(2), 1)
 	end)
 
 	test("dash: cooldown and dashHit only inside dash window", function()
